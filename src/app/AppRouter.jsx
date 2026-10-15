@@ -4,8 +4,9 @@ import Spinner from '../components/ui/Spinner.jsx'
 import ToastHost from '../components/ui/ToastHost.jsx'
 import PageTransition from '../components/common/PageTransition.jsx'
 import RequireAuth from '../features/auth/RequireAuth.jsx'
+import AuthCallbackPage from '../features/auth/AuthCallbackPage.jsx'
 import { getRoute } from './routes.js'
-import useHashRouter from './useHashRouter.js'
+import useHashRouter, { AUTH_CALLBACK_PATH } from './useHashRouter.js'
 
 /**
  * Latar gelap identitas Cyber-Arcade.
@@ -49,6 +50,21 @@ function PageLoader() {
  */
 export default function AppRouter() {
   const { path, params, navigate } = useHashRouter()
+
+  /*
+   * Balikan otorisasi (mis. dari Google) menaruh token di dalam hash, sehingga
+   * hash itu BUKAN nama halaman. Ditangani lebih dulu supaya pengguna tidak
+   * melihat 404 tepat setelah berhasil masuk.
+   */
+  if (path === AUTH_CALLBACK_PATH) {
+    return (
+      <DarkLayout>
+        <AuthCallbackPage />
+        <ToastHost />
+      </DarkLayout>
+    )
+  }
+
   const route = getRoute(path)
   const Page = route.element
   const Layout = LAYOUTS[route.layout] || DarkLayout
