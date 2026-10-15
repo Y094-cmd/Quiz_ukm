@@ -11,10 +11,19 @@ dist-ssr/
 # Vercel
 .vercel
 
-# Environment — BERISI KUNCI, JANGAN DIUNGGAH
+# ============================================================================
+# Environment — BERISI KUNCI, JANGAN PERNAH DIUNGGAH
+# ============================================================================
+# `.env.*` menangkap SEMUA varian: .env.local, .env.production,
+# .env.development, .env.staging, .env.vercel, dan seterusnya. Sebelumnya
+# hanya .env dan .env.local yang diabaikan, sehingga .env.production bisa
+# lolos tanpa sengaja.
 .env
-.env.local
-.env.*.local
+.env.*
+# Pengecualian: templat TANPA nilai harus ikut di repo agar orang lain tahu
+# variabel apa saja yang dibutuhkan. Urutan baris ini WAJIB setelah aturan
+# di atas, karena gitignore memakai aturan terakhir yang cocok.
+!.env.example
 
 # Berkas editor & sistem
 .vscode/*
