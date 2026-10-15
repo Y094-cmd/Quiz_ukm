@@ -1,0 +1,199 @@
+import { lazy } from 'react'
+
+import LandingPage from '../features/landing/LandingPage.jsx'
+import RegisterWizard from '../features/auth/RegisterWizard.jsx'
+import LoginPage from '../features/auth/LoginPage.jsx'
+import DashboardPage from '../features/dashboard/DashboardPage.jsx'
+import LibraryPage from '../features/library/LibraryPage.jsx'
+import ReportsPage from '../features/reports/ReportsPage.jsx'
+import GroupsPage from '../features/groups/GroupsPage.jsx'
+import StudioPage from '../features/creator/StudioPage.jsx'
+import HostView from '../features/host/HostView.jsx'
+import PlayerView from '../features/player/PlayerView.jsx'
+import QuestionResultPage from '../features/game/QuestionResultPage.jsx'
+import LeaderboardPage from '../features/game/LeaderboardPage.jsx'
+import PodiumPage from '../features/game/PodiumPage.jsx'
+
+/**
+ * Halaman internal dimuat malas agar tidak membebani bundel awal.
+ * Pola ini juga dipakai untuk halaman berat 3D pada Phase 3.
+ */
+const DesignSystemPage = lazy(() => import('../features/system/DesignSystemPage.jsx'))
+const NotFoundPage = lazy(() => import('../features/system/NotFoundPage.jsx'))
+
+/**
+ * Daftar route terpusat CodeLabz Quiz.
+ *
+ * layout:
+ *   dev   latar gelap (identitas Cyber-Arcade) — dipakai hampir semua halaman
+ *   bare  pembungkus lama berlatar putih — hanya untuk halaman yang belum
+ *         dimigrasikan (saat ini: wizard registrasi)
+ *
+ * props  diteruskan langsung ke komponen halaman.
+ * hidden true berarti route tetap dapat diakses lewat alamat, tetapi tidak
+ *        ditampilkan pada daftar navigasi.
+ */
+export const ROUTES = [
+  /* ------------------------------- Publik ------------------------------- */
+  {
+    id: 'landing',
+    path: 'landing',
+    label: 'Beranda',
+    group: 'publik',
+    layout: 'dev',
+    element: LandingPage,
+  },
+  {
+    id: 'login',
+    path: 'login',
+    label: 'Masuk',
+    group: 'publik',
+    layout: 'dev',
+    element: LoginPage,
+  },
+  {
+    id: 'register',
+    path: 'register',
+    label: 'Daftar',
+    group: 'publik',
+    layout: 'dev',
+    element: RegisterWizard,
+  },
+
+  /* ------------------------------ Aplikasi ------------------------------ */
+  {
+    id: 'dashboard',
+    path: 'dashboard',
+    label: 'Dasbor',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: DashboardPage,
+  },
+  {
+    id: 'home',
+    path: 'home',
+    label: 'Dasbor',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: DashboardPage,
+    hidden: true,
+  },
+  {
+    id: 'library',
+    path: 'library',
+    label: 'Perpustakaan Kuis',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: LibraryPage,
+  },
+  {
+    id: 'studio',
+    path: 'studio',
+    label: 'Studio Kuis',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: StudioPage,
+  },
+  {
+    id: 'reports',
+    path: 'reports',
+    label: 'Laporan',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: ReportsPage,
+  },
+  {
+    id: 'groups',
+    path: 'groups',
+    label: 'Grup',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: GroupsPage,
+  },
+
+  /* ------------------------------ Permainan ------------------------------ */
+  {
+    id: 'host',
+    path: 'host',
+    label: 'Host View',
+    group: 'permainan',
+    layout: 'dev',
+    element: HostView,
+  },
+  {
+    id: 'game',
+    path: 'game',
+    label: 'Permainan Host',
+    group: 'permainan',
+    layout: 'dev',
+    element: HostView,
+    props: { startStage: 'question' },
+    hidden: true,
+  },
+  {
+    id: 'play',
+    path: 'play',
+    label: 'Player View',
+    group: 'permainan',
+    layout: 'dev',
+    element: PlayerView,
+  },
+  {
+    id: 'result',
+    path: 'result',
+    label: 'Hasil Soal',
+    group: 'permainan',
+    layout: 'dev',
+    element: QuestionResultPage,
+  },
+  {
+    id: 'leaderboard',
+    path: 'leaderboard',
+    label: 'Peringkat',
+    group: 'permainan',
+    layout: 'dev',
+    element: LeaderboardPage,
+  },
+  {
+    id: 'podium',
+    path: 'podium',
+    label: 'Podium',
+    group: 'permainan',
+    layout: 'dev',
+    element: PodiumPage,
+  },
+
+  /* ------------------------------- Internal ------------------------------- */
+  {
+    id: 'system',
+    path: 'system',
+    label: 'Design System',
+    group: 'internal',
+    layout: 'dev',
+    element: DesignSystemPage,
+  },
+]
+
+export const NOT_FOUND_ROUTE = {
+  id: 'not-found',
+  path: 'not-found',
+  label: 'Tidak ditemukan',
+  group: 'internal',
+  layout: 'dev',
+  element: NotFoundPage,
+}
+
+const ROUTE_MAP = ROUTES.reduce((accumulator, route) => {
+  accumulator[route.path] = route
+  return accumulator
+}, {})
+
+/** Ambil definisi route berdasarkan path; kembalikan route 404 bila tidak ada. */
+export function getRoute(path) {
+  return ROUTE_MAP[path] || NOT_FOUND_ROUTE
+}
+
+/** Route yang layak ditampilkan pada daftar navigasi. */
+export const VISIBLE_ROUTES = ROUTES.filter((route) => !route.hidden && !route.legacy)
+
+export default ROUTES
