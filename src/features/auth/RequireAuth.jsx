@@ -90,7 +90,7 @@ export default function RequireAuth({ children }) {
                 variant="ghost"
                 leadingIcon={HelpIcon}
                 onClick={() => {
-                  window.location.hash = '/play'
+                  window.location.hash = '/join'
                 }}
               >
                 Kembali ke halaman peserta

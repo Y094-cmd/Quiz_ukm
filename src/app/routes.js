@@ -11,6 +11,8 @@ import ProfilePage from '../features/profile/ProfilePage.jsx'
 import StudioPage from '../features/creator/StudioPage.jsx'
 import HostView from '../features/host/HostView.jsx'
 import PlayerView from '../features/player/PlayerView.jsx'
+import JoinPage from '../features/player/JoinPage.jsx'
+import WaitingPage from '../features/player/WaitingPage.jsx'
 import QuestionResultPage from '../features/game/QuestionResultPage.jsx'
 import LeaderboardPage from '../features/game/LeaderboardPage.jsx'
 import PodiumPage from '../features/game/PodiumPage.jsx'
@@ -142,12 +144,36 @@ export const ROUTES = [
     hidden: true,
   },
   {
+    id: 'join',
+    path: 'join',
+    label: 'Masuk Peserta',
+    group: 'permainan',
+    layout: 'dev',
+    element: JoinPage,
+    /*
+     * PESERTA TIDAK PERLU AKUN. Halaman ini sengaja dibuka untuk umum supaya
+     * memasukkan Game PIN tidak pernah meminta login atau mengalihkan ke
+     * halaman Masuk. Identitas peserta dibuat otomatis (masuk anonim).
+     */
+    publik: true,
+  },
+  {
+    id: 'waiting',
+    path: 'waiting',
+    label: 'Ruang Tunggu Peserta',
+    group: 'permainan',
+    layout: 'dev',
+    element: WaitingPage,
+    publik: true,
+  },
+  {
     id: 'play',
     path: 'play',
     label: 'Player View',
     group: 'permainan',
     layout: 'dev',
     element: PlayerView,
+    publik: true,
   },
   {
     id: 'result',

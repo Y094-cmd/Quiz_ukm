@@ -57,6 +57,7 @@ export async function getLeaderboard(sessionId) {
     id: row.player_id,
     name: row.nickname,
     score: row.score,
+    characterId: row.character_id || null,
   }))
 }
 
@@ -97,19 +98,31 @@ export async function getSession(sessionId) {
 export async function listPlayers(sessionId) {
   const client = requireClient()
 
-  const rows = unwrap(
-    await client
+  const ambil = (kolom) =>
+    client
       .from('game_players')
-      .select('id, nickname, score, joined_at')
+      .select(kolom)
       .eq('session_id', sessionId)
       .order('score', { ascending: false })
-  )
+
+  /*
+   * Kolom `character_id` baru ada setelah migrasi 0005 dijalankan. Bila belum,
+   * permintaan akan gagal — ulangi tanpa kolom itu supaya lobi tetap tampil,
+   * bukan menampilkan galat.
+   */
+  let rows
+  try {
+    rows = unwrap(await ambil('id, nickname, score, joined_at, character_id'))
+  } catch {
+    rows = unwrap(await ambil('id, nickname, score, joined_at'))
+  }
 
   return (rows || []).map((row) => ({
     id: row.id,
     name: row.nickname,
     score: row.score,
     joinedAt: row.joined_at,
+    characterId: row.character_id || null,
   }))
 }
 
@@ -121,12 +134,29 @@ export async function listPlayers(sessionId) {
  * Server yang memutuskan: PIN ada atau tidak, sesi masih di tahap lobi atau
  * sudah berjalan, dan nama sudah dipakai peserta lain atau belum.
  */
-export async function joinGameSession(pin, nickname) {
+export async function joinGameSession(pin, nickname, characterId = null) {
   const client = requireClient()
 
-  const rows = unwrap(
-    await client.rpc('join_game_session', { p_pin: pin, p_nickname: nickname })
-  )
+  const panggil = (denganKarakter) =>
+    client.rpc('join_game_session', {
+      p_pin: pin,
+      p_nickname: nickname,
+      ...(denganKarakter ? { p_character_id: characterId } : {}),
+    })
+
+  /*
+   * Parameter karakter baru dikenal setelah migrasi 0005. Bila belum
+   * dijalankan, fungsi versi lama menolak parameter tambahan — ulangi tanpa
+   * karakter agar peserta tetap bisa bergabung.
+   */
+  let rows
+  try {
+    rows = unwrap(await panggil(Boolean(characterId)))
+  } catch (issue) {
+    if (!characterId) throw issue
+    rows = unwrap(await panggil(false))
+  }
+
   const row = Array.isArray(rows) ? rows[0] : rows
 
   if (!row) throw new Error('Gagal bergabung ke sesi.')
@@ -313,6 +343,7 @@ export async function getSessionLeaderboard(sessionId) {
     id: row.player_id,
     name: row.nickname,
     score: row.score,
+    characterId: row.character_id || null,
   }))
 }
 

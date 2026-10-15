@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react'
+
+import Badge from '../../components/ui/Badge.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import BrandLoader from '../../components/common/BrandLoader.jsx'
+import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
+import CharacterPicker from '../../components/game/CharacterPicker.jsx'
+import { CHARACTERS, findCharacter } from '../../data/mock/charactersMock.js'
+import { getSession } from '../../data/api/game.js'
+import { bacaSesiPeserta, hapusSesiPeserta, simpanSesiPeserta } from '../../lib/pesertaSesi.js'
+import useGameChannel from '../../lib/useGameChannel.js'
+
+/**
+ * Ruang tunggu peserta — halaman TERPISAH dari halaman menjawab soal.
+ *
+ * Peserta melihat nama dan karakter mereka, bisa menggantinya, dan melihat
+ * berapa peserta yang sudah siap. Begitu host menekan Mulai, peserta
+ * dipindahkan otomatis ke halaman soal.
+ *
+ * CATATAN: jumlah peserta diambil dari Presence Realtime, bukan dari daftar
+ * peserta. Peserta memang TIDAK boleh melihat daftar peserta lain (Row Level
+ * Security hanya mengizinkan mereka membaca barisnya sendiri) — dan memang
+ * begitu perilaku Kahoot: daftar lengkap hanya tampil di layar host.
+ */
+export default function WaitingPage({ navigate }) {
+  const [sesi] = useState(() => bacaSesiPeserta())
+  const [status, setStatus] = useState('lobby')
+  const [characterId, setCharacterId] = useState(sesi?.characterId || null)
+
+  const character = findCharacter(characterId)
+
+  const pindah = (tujuan) => {
+    if (typeof navigate === 'function') navigate(tujuan)
+    else window.location.hash = `/${tujuan}`
+  }
+
+  /* Belum punya sesi? Kembalikan ke halaman masuk peserta. */
+  useEffect(() => {
+    if (!sesi) pindah('join')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sesi])
+
+  useEffect(() => {
+    if (!sesi) return undefined
+    getSession(sesi.sessionId)
+      .then((row) => setStatus(row?.status || 'lobby'))
+      .catch(() => {})
+    return undefined
+  }, [sesi])
+
+  /* Langganan Realtime: kehadiran peserta + host memulai permainan. */
+  const { connected, presenceCount } = useGameChannel(sesi?.sessionId || null, {
+    presenceKey: sesi?.playerId || undefined,
+    onSessionChange: (row) => setStatus(row.status),
+  })
+
+  /* Begitu host memulai, pindah ke halaman soal. */
+  useEffect(() => {
+    if (!sesi) return
+    if (status === 'lobby') return
+    pindah('play')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, sesi])
+
+  const gantiKarakter = (id) => {
+    setCharacterId(id)
+    simpanSesiPeserta({ ...sesi, characterId: id })
+  }
+
+  const keluar = () => {
+    hapusSesiPeserta()
+    pindah('join')
+  }
+
+  if (!sesi) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas">
+        <BrandLoader label="Mengalihkan ke halaman masuk" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative flex min-h-dvh flex-col bg-canvas text-chalk">
+      <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
+
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-canvas/85 px-gutter backdrop-blur-md">
+        <span className="text-pin text-xs text-accent-cyan">{sesi.pin}</span>
+        <span className="hidden truncate text-xs font-bold text-chalk-faint sm:block">
+          {sesi.quizTitle}
+        </span>
+        <span className="ml-auto flex items-center gap-2">
+          <Badge tone={connected ? 'success' : 'warning'} size="sm" dot>
+            {connected ? 'Terhubung' : 'Menghubungkan'}
+          </Badge>
+        </span>
+      </header>
+
+      <main className="relative z-10 flex flex-1 flex-col gap-6 px-gutter py-6">
+        <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-4 text-center">
+          <div className="animate-float">
+            <CharacterAvatar character={character} size="lg" />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <h1 className="font-display text-2xl font-bold text-chalk">{sesi.nickname}</h1>
+            <p className="text-sm text-chalk-mute">
+              Kamu sudah masuk! Lihat layar utama untuk melihat namamu.
+            </p>
+          </div>
+
+          <Badge tone="cyan" dot>
+            Menunggu host memulai
+          </Badge>
+        </div>
+
+        <Card padding="lg" className="mx-auto w-full max-w-lg">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col">
+              <p className="text-xs font-bold uppercase tracking-wider text-chalk-faint">
+                Peserta siap
+              </p>
+              <p className="mt-1 font-mono text-2xl font-bold text-accent-cyan">
+                {Math.max(presenceCount, 1)}
+              </p>
+            </div>
+            <p className="max-w-[16rem] text-right text-xs text-chalk-mute">
+              Daftar lengkap peserta tampil di layar host. Bagikan PIN agar yang lain ikut bergabung.
+            </p>
+          </div>
+        </Card>
+
+        <div className="mx-auto w-full max-w-lg">
+          <CharacterPicker
+            value={characterId}
+            onChange={gantiKarakter}
+            takenIds={[]}
+          />
+        </div>
+
+        <div className="mx-auto w-full max-w-lg">
+          <Button variant="ghost" full onClick={keluar}>
+            Keluar dari ruang tunggu
+          </Button>
+        </div>
+      </main>
+
+      <footer className="relative z-10 border-t border-hairline px-gutter py-3 text-center">
+        <p className="text-[11px] font-semibold text-chalk-faint">
+          {CHARACTERS.length} karakter · skor dihitung server
+        </p>
+      </footer>
+    </div>
+  )
+}

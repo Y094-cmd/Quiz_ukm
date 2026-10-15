@@ -46,9 +46,13 @@ export async function signInWithEmail(email, password) {
  * lebih buruk, potongan URL balikan Supabase terbaca sebagai nama halaman dan
  * memunculkan 404. Karena itu tujuan bawaannya sudah menyertakan #/dashboard.
  */
-export async function signInWithGoogle(redirectTo) {
+export async function signInWithGoogle(redirectTo, tujuanSetelahMasuk = 'dashboard') {
   const client = requireClient()
-  const tujuan = redirectTo || `${window.location.origin}/#/dashboard`
+  const tujuan = redirectTo || `${window.location.origin}/#/${tujuanSetelahMasuk}`
+
+  // Simpan tujuan lebih dulu: bila server mengabaikan tujuan pengalihan,
+  // aplikasi tetap tahu ke mana pengguna harus dikembalikan.
+  simpanTujuanTertunda(tujuanSetelahMasuk)
 
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',
@@ -71,6 +75,41 @@ export async function signOut() {
   const client = requireClient()
   const { error } = await client.auth.signOut()
   if (error) throw new Error(terjemahkan(error.message))
+}
+
+/* --------------------------- Tujuan tertunda --------------------------- */
+
+/**
+ * Menyimpan halaman yang ingin dibuka pengguna SEBELUM dialihkan ke penyedia
+ * identitas, lalu membacanya kembali setelah mereka kembali.
+ *
+ * MENGAPA PERLU
+ * -------------
+ * Bila Supabase menganggap tujuan pengalihan tidak cocok dengan daftar
+ * izinnya, ia memakai Site URL sebagai gantinya — dan hash tujuan ikut
+ * hilang, sehingga pengguna mendarat di beranda alih-alih halaman yang tadi
+ * ingin dibuka. Menyimpan tujuan di perangkat membuat hal itu tidak lagi
+ * bergantung pada perilaku server.
+ */
+const TUJUAN_KEY = 'codelabz-quiz-tujuan-tertunda'
+
+export function simpanTujuanTertunda(route) {
+  try {
+    window.localStorage.setItem(TUJUAN_KEY, String(route))
+  } catch {
+    // Mode privat dapat menolak localStorage — bukan alasan menggagalkan masuk.
+  }
+}
+
+/** Membaca sekaligus menghapus tujuan tertunda (sekali pakai). */
+export function ambilTujuanTertunda() {
+  try {
+    const nilai = window.localStorage.getItem(TUJUAN_KEY)
+    if (nilai) window.localStorage.removeItem(TUJUAN_KEY)
+    return nilai || null
+  } catch {
+    return null
+  }
 }
 
 /* -------------------------------- Peserta -------------------------------- */
@@ -240,6 +279,8 @@ export default {
   signInAnonymously,
   getCurrentUser,
   getEnabledProviders,
+  simpanTujuanTertunda,
+  ambilTujuanTertunda,
   useEnabledProviders,
   useAuthSession,
 }

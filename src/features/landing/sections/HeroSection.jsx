@@ -29,8 +29,8 @@ export default function HeroSection({ navigate }) {
       return
     }
     setPinError('')
-    if (typeof navigate === 'function') navigate(`play?pin=${pin}`)
-    else window.location.hash = `/play?pin=${pin}`
+    if (typeof navigate === 'function') navigate(`join?pin=${pin}`)
+    else window.location.hash = `/join?pin=${pin}`
   }
 
   return (

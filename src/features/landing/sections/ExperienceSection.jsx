@@ -120,7 +120,7 @@ export default function ExperienceSection() {
             variant="ghost"
             leadingIcon={RocketIcon}
             onClick={() => {
-              window.location.hash = '/play'
+              window.location.hash = '/join'
             }}
           >
             Coba Player View

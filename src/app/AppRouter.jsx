@@ -7,6 +7,7 @@ import RequireAuth from '../features/auth/RequireAuth.jsx'
 import AuthCallbackPage from '../features/auth/AuthCallbackPage.jsx'
 import { getRoute } from './routes.js'
 import useHashRouter, { AUTH_CALLBACK_PATH } from './useHashRouter.js'
+import useTujuanTertunda from './useTujuanTertunda.js'
 
 /**
  * Latar gelap identitas Cyber-Arcade.
@@ -52,6 +53,13 @@ export default function AppRouter() {
   const { path, params, navigate } = useHashRouter()
 
   /*
+   * Kembalikan pengguna ke halaman yang tadi ingin dibuka bila ia mendarat
+   * di beranda setelah kembali dari penyedia identitas. Dipanggil sebelum
+   * cabang balikan otorisasi di bawah agar urutan hook selalu sama.
+   */
+  useTujuanTertunda(path)
+
+  /*
    * Balikan otorisasi (mis. dari Google) menaruh token di dalam hash, sehingga
    * hash itu BUKAN nama halaman. Ditangani lebih dulu supaya pengguna tidak
    * melihat 404 tepat setelah berhasil masuk.
@@ -69,14 +77,20 @@ export default function AppRouter() {
   const Page = route.element
   const Layout = LAYOUTS[route.layout] || DarkLayout
 
-  const needsAuth = route.protected || PROTECTED_GROUPS.has(route.group)
+  const needsAuth = route.protected || (PROTECTED_GROUPS.has(route.group) && !route.publik)
 
   const halaman = (
     <Page
       {...(route.props || {})}
       params={params}
       navigate={navigate}
-      onExit={() => navigate('dashboard')}
+      /*
+       * Halaman publik (Masuk, Daftar) harus kembali ke BERANDA. Sebelumnya
+       * onExit selalu menuju Dasbor, dan karena pengguna belum masuk,
+       * RequireAuth memantulkannya kembali ke halaman Masuk — tombol Kembali
+       * jadi terasa menumpuk dan beranda tidak pernah bisa dicapai.
+       */
+      onExit={() => navigate(route.group === 'publik' ? 'landing' : 'dashboard')}
     />
   )
 
