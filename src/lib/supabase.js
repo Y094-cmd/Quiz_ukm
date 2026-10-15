@@ -30,6 +30,16 @@ export const CONFIG_HINT =
 export const supabase = isSupabaseConfigured
   ? createClient(url, anonKey, {
       auth: {
+        /*
+         * PKCE: kode balikan ditaruh di QUERY (?code=...), bukan di dalam hash.
+         *
+         * Ini penting karena aplikasi memakai routing hash. Pada alur lama
+         * (implicit), Supabase MENIMPA hash dengan token
+         * (#access_token=...&token_type=bearer), sehingga #/dashboard hilang
+         * dan router membacanya sebagai nama halaman — pengguna melihat
+         * halaman 404 tepat setelah berhasil masuk.
+         */
+        flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
