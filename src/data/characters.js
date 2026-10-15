@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * DATA SIMULASI — BUKAN DATA PRODUKSI
+ * KARAKTER PESERTA
  * ============================================================================
- * 30 karakter peserta.
+ * 30 karakter yang dapat dipilih peserta saat bergabung.
  *
  * STATUS ASET: model 3D belum tersedia. Setiap entri punya kolom `modelUrl`
  * yang masih null. Begitu berkas .glb disiapkan, cukup isi kolom itu dengan
@@ -14,6 +14,10 @@
  *
  * Saran berkas model (agar ringan di ponsel):
  *   format .glb, ukuran < 400 KB per karakter, animasi idle bila memungkinkan.
+ *
+ * Berkas ini BUKAN data palsu: karakter adalah bagian tetap dari produk, bukan
+ * hasil simulasi permainan. Data permainan yang sesungguhnya (skor, peserta,
+ * jawaban) seluruhnya berasal dari Supabase.
  * ============================================================================
  */
 

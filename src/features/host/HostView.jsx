@@ -14,16 +14,20 @@ import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
+import QuizPicker from '../../components/library/QuizPicker.jsx'
 import {
   ArrowRightIcon,
   CloseIcon,
   GroupsIcon,
   LibraryIcon,
   PlayIcon,
+  RocketIcon,
+  SlidersIcon,
   TrophyIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import useGameChannel from '../../lib/useGameChannel.js'
+import { ingatSesi } from '../../lib/useSessionResult.js'
 import { listMyQuizzes, getQuizWithQuestions } from '../../data/api/quizzes.js'
 import {
   createGameSession,
@@ -43,6 +47,9 @@ import toast from '../../components/ui/toast.js'
  *   - Jumlah jawaban masuk berasal dari langganan Realtime
  *   - Waktu jawaban dicatat server, bukan oleh peramban
  *
+ * Kuis yang dimainkan dapat diganti lewat pemilih kuis, sehingga kuis kedua
+ * dan seterusnya juga bisa dibuka.
+ *
  * Tahapan: lobi -> soal -> hasil -> peringkat -> podium
  */
 
@@ -57,10 +64,11 @@ const STAGES = [
 /** Jeda sebelum pilihan jawaban muncul di layar host. */
 const READY_SECONDS = 5
 
-export default function HostView() {
+export default function HostView({ params = {} }) {
   const [sessionId, setSessionId] = useState(null)
   const [pin, setPin] = useState(null)
   const [quizTitle, setQuizTitle] = useState('')
+  const [quizId, setQuizId] = useState(null)
   const [questions, setQuestions] = useState([])
   const [stageIndex, setStageIndex] = useState(0)
   const [questionIndex, setQuestionIndex] = useState(0)
@@ -72,29 +80,82 @@ export default function HostView() {
   const [readyLeft, setReadyLeft] = useState(READY_SECONDS)
   const [remaining, setRemaining] = useState(0)
   const [revealed, setRevealed] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [starting, setStarting] = useState(false)
 
   const stage = STAGES[stageIndex].id
   const question = questions[questionIndex]
 
-  /* ---------------------- Menyiapkan kuis dan sesi host ---------------------- */
-  const { loading, error, reload } = useAsync(async () => {
-    const daftar = await listMyQuizzes()
-    const kuis = daftar[0]
+  /* ----------------------- Daftar kuis milik pengguna ----------------------- */
+  const {
+    loading: memuatDaftar,
+    data: daftar,
+    error: galatDaftar,
+    reload: muatDaftar,
+  } = useAsync(() => listMyQuizzes(), [])
+  const quizzes = daftar || []
 
-    if (!kuis) return { kosong: true }
+  /* ---------------------- Menyiapkan sesi untuk satu kuis ---------------------- */
+  const mulaiSesi = useCallback(
+    async (kuis) => {
+      if (!kuis) {
+        setSessionId(null)
+        setQuizId(null)
+        return
+      }
 
-    const lengkap = await getQuizWithQuestions(kuis.id)
-    if (lengkap.questions.length === 0) return { kosong: true }
+      setStarting(true)
+      try {
+        const lengkap = await getQuizWithQuestions(kuis.id)
+        if (lengkap.questions.length === 0) {
+          toast.error('Kuis belum punya soal', 'Tambahkan minimal satu soal di Studio Kuis.')
+          return
+        }
 
-    const sesi = await createGameSession(kuis.id)
+        const sesi = await createGameSession(kuis.id)
 
-    setQuestions(lengkap.questions)
-    setQuizTitle(lengkap.title)
-    setSessionId(sesi.sessionId)
-    setPin(sesi.pin)
+        // Sesi baru: seluruh keadaan permainan diatur ulang.
+        setQuestions(lengkap.questions)
+        setQuizTitle(lengkap.title)
+        setQuizId(kuis.id)
+        setSessionId(sesi.sessionId)
+        setPin(sesi.pin)
+        setStageIndex(0)
+        setQuestionIndex(0)
+        setPlayers([])
+        setAnswersIn(0)
+        setDistribution([])
+        setLeaderboard([])
+        setOptionsVisible(false)
+        setRevealed(false)
+        ingatSesi(sesi.sessionId)
+      } catch (issue) {
+        toast.error('Gagal menyiapkan sesi', issue.message)
+      } finally {
+        setStarting(false)
+      }
+    },
+    []
+  )
 
-    return { kosong: false }
-  }, [])
+  /*
+   * Saat daftar kuis pertama kali selesai dimuat, buka kuis yang diminta.
+   *
+   * Bila alamat memuat ?quiz=<id> (mis. dari kartu di Dasbor atau Perpustakaan),
+   * kuis itulah yang dibuka. Bila tidak, kuis pertama yang PUNYA SOAL dipakai —
+   * kuis kosong dilewati supaya pengguna tidak terjebak di layar "belum ada soal"
+   * padahal kuis lain siap dimainkan.
+   */
+  useEffect(() => {
+    if (memuatDaftar || sessionId || starting) return
+    if (quizzes.length === 0) return
+
+    const diminta = params.quiz ? quizzes.find((kuis) => kuis.id === params.quiz) : null
+    const target = diminta || quizzes.find((kuis) => (kuis.questionCount || 0) > 0)
+
+    if (target) mulaiSesi(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memuatDaftar, quizzes, sessionId, starting, params.quiz])
 
   /* --------------------------- Langganan Realtime --------------------------- */
   const { connected, presenceCount } = useGameChannel(sessionId, {
@@ -222,7 +283,7 @@ export default function HostView() {
 
   /* --------------------------------- Tampilan --------------------------------- */
 
-  if (loading) {
+  if (memuatDaftar || starting) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas">
         <Spinner size="lg" label="Menyiapkan sesi" />
@@ -230,13 +291,13 @@ export default function HostView() {
     )
   }
 
-  if (error) {
+  if (galatDaftar) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
         <ErrorState
           title="Gagal menyiapkan sesi"
-          description={error.message}
-          onRetry={reload}
+          description={galatDaftar.message}
+          onRetry={muatDaftar}
           className="max-w-lg"
         />
       </div>
@@ -270,7 +331,16 @@ export default function HostView() {
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-elevated px-4">
       <BrandLogo height={24} />
 
-      <span className="hidden text-xs font-bold text-chalk-faint sm:block">{quizTitle}</span>
+      <button
+        type="button"
+        onClick={() => setPickerOpen(true)}
+        className="hidden min-w-0 items-center gap-1.5 rounded-panel px-2 py-1 text-xs font-bold
+          text-chalk-faint transition-colors hover:bg-white/5 hover:text-chalk sm:flex"
+        title="Ganti kuis"
+      >
+        <span className="max-w-[220px] truncate">{quizTitle}</span>
+        <SlidersIcon className="h-3.5 w-3.5 shrink-0" />
+      </button>
 
       <span className="ml-auto flex items-center gap-3">
         <Badge tone={connected ? 'success' : 'warning'} size="sm" dot>
@@ -294,6 +364,7 @@ export default function HostView() {
             } catch {
               /* sesi tetap ditinggalkan walau gagal menutup */
             }
+            ingatSesi(null)
             window.location.hash = '/dashboard'
           }}
         />
@@ -306,6 +377,17 @@ export default function HostView() {
       <Badge tone="neutral" size="sm">
         {STAGES[stageIndex].label}
       </Badge>
+
+      {stage === 'lobby' ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          leadingIcon={SlidersIcon}
+          onClick={() => setPickerOpen(true)}
+        >
+          Ganti kuis
+        </Button>
+      ) : null}
 
       <span className="ml-auto flex items-center gap-2">
         {stage === 'question' ? (
@@ -351,6 +433,7 @@ export default function HostView() {
             size="sm"
             variant="primary"
             onClick={() => {
+              ingatSesi(null)
               window.location.hash = '/dashboard'
             }}
           >
@@ -365,6 +448,27 @@ export default function HostView() {
     <StageLayout topbar={topbar} controls={controls}>
       <div className="absolute inset-0 cyber-grid opacity-50" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
+
+      <QuizPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        quizzes={quizzes}
+        loading={memuatDaftar}
+        error={galatDaftar}
+        onRetry={muatDaftar}
+        currentId={quizId}
+        title="Pilih kuis untuk dimainkan"
+        description="Mengganti kuis akan memulai sesi baru dengan PIN baru."
+        onSelect={(kuis) => {
+          setPickerOpen(false)
+          if (kuis.id === quizId) return
+          mulaiSesi(kuis)
+        }}
+        onCreate={() => {
+          setPickerOpen(false)
+          window.location.hash = '/studio'
+        }}
+      />
 
       <div className="relative flex min-h-full flex-col px-gutter py-6 lg:px-gutter-lg">
         {/* ---------------------------------- Lobi ---------------------------------- */}

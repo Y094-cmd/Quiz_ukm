@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import Button from '../ui/Button.jsx'
 import Card from '../ui/Card.jsx'
 import CharacterAvatar from './CharacterAvatar.jsx'
-import { CHARACTERS, pickRandomCharacter } from '../../data/mock/charactersMock.js'
+import { CHARACTERS, pickRandomCharacter } from '../../data/characters.js'
 import { DiceIcon } from '../common/Icons.jsx'
 
 /**

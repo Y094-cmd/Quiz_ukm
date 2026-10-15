@@ -164,6 +164,79 @@ export async function submitAnswer({ sessionId, questionId, optionId = null, tex
   }
 }
 
+/**
+ * Statistik ringkas satu pertanyaan yang sudah selesai.
+ *
+ * Dipakai halaman Hasil Soal. Seluruh angka dihitung SERVER lewat RPC
+ * get_question_stats() supaya peramban tidak perlu mengunduh seluruh baris
+ * jawaban hanya untuk menjumlahkannya.
+ */
+export async function getQuestionStats(sessionId, questionId) {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client.rpc('get_question_stats', {
+      p_session_id: sessionId,
+      p_question_id: questionId,
+    })
+  )
+
+  const row = Array.isArray(rows) ? rows[0] : rows
+  if (!row) return null
+
+  return {
+    totalAnswers: row.total_answers ?? 0,
+    correctAnswers: row.correct_answers ?? 0,
+    averageMs: row.average_ms ?? 0,
+    prompt: row.prompt || '',
+    timeLimit: row.time_limit ?? 20,
+  }
+}
+
+/**
+ * Daftar pertanyaan satu sesi untuk keperluan tampilan host.
+ *
+ * SENGAJA TIDAK menyertakan jawaban benar: halaman hasil host memang boleh
+ * menampilkan jawaban benar (sebaran jawaban sudah membocorkannya), tetapi
+ * fungsi ini juga dipakai untuk memilih soal sehingga isinya dijaga tetap
+ * seminimal mungkin.
+ */
+export async function listSessionQuestions(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('list_session_questions', { p_session_id: sessionId }))
+
+  return (rows || []).map((row) => ({
+    id: row.question_id,
+    index: row.question_index,
+    total: row.total_questions,
+    text: row.prompt,
+    time: row.time_limit,
+    correctOptionId: row.correct_option_id,
+    correctAnswer: row.correct_answer || '',
+  }))
+}
+
+/** Data lengkap satu sesi: PIN, judul kuis, jumlah soal, dan peserta. */
+export async function getSessionDetail(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('get_session_detail', { p_session_id: sessionId }))
+  const row = Array.isArray(rows) ? rows[0] : rows
+
+  if (!row) return null
+
+  return {
+    sessionId: row.session_id,
+    pin: row.pin,
+    status: row.status,
+    quizTitle: row.quiz_title,
+    questionCount: row.question_count ?? 0,
+    participantCount: row.participant_count ?? 0,
+    currentIndex: row.current_question_idx ?? 0,
+  }
+}
+
 /** Skor peserta sendiri pada sebuah sesi. */
 export async function getMyPlayer(sessionId) {
   const client = requireClient()
@@ -248,6 +321,9 @@ export default {
   advanceSession,
   getLeaderboard,
   getAnswerDistribution,
+  getQuestionStats,
+  listSessionQuestions,
+  getSessionDetail,
   getSession,
   listPlayers,
   joinGameSession,

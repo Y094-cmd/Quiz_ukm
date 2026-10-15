@@ -3,8 +3,21 @@ import Card from '../../../components/ui/Card.jsx'
 import Button from '../../../components/ui/Button.jsx'
 import AnswerTile, { ANSWER_TONES } from '../../../components/game/AnswerTile.jsx'
 import LeaderboardList from '../../../components/game/LeaderboardList.jsx'
-import { MOCK_PLAYERS } from '../../../data/mock/gameMock.js'
 import { CheckCircleIcon, RocketIcon, ScreenIcon } from '../../../components/common/Icons.jsx'
+
+/**
+ * Contoh tampilan untuk halaman beranda.
+ *
+ * Data di sini SENGAJA hanya contoh tampilan (bukan hasil simulasi permainan):
+ * halaman beranda harus tetap dapat dibuka oleh pengunjung yang belum punya
+ * sesi sama sekali. Karena itu angkanya ditulis langsung di komponen ini,
+ * bukan diambil dari berkas data palsu.
+ */
+const CONTOH_PERINGKAT = [
+  { id: 'contoh-1', name: 'Rani', score: 4820, streak: 0 },
+  { id: 'contoh-2', name: 'Bagas', score: 4310, streak: 0 },
+  { id: 'contoh-3', name: 'Sinta', score: 3980, streak: 0 },
+]
 
 /**
  * Pratinjau pengalaman Host dan Player berdampingan.
@@ -52,7 +65,7 @@ export default function ExperienceSection() {
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chalk-faint">
                   Peringkat sementara
                 </p>
-                <LeaderboardList players={MOCK_PLAYERS.slice(0, 3)} showDelta={false} />
+                <LeaderboardList players={CONTOH_PERINGKAT} showDelta={false} />
               </div>
             </div>
           </Card>

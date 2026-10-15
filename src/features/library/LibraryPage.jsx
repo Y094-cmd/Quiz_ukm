@@ -188,10 +188,12 @@ export default function LibraryPage() {
                   quiz={quiz}
                   onToggleFavorite={toggleFavorite}
                   onHost={() => {
-                    window.location.hash = '/host'
+                    // Id kuis diteruskan lewat hash agar Host View langsung
+                    // membuka kuis yang diklik, bukan kuis pertama.
+                    window.location.hash = `/host?quiz=${quiz.id}`
                   }}
                   onEdit={() => {
-                    window.location.hash = '/studio'
+                    window.location.hash = `/studio?quiz=${quiz.id}`
                   }}
                 />
               ))}

@@ -156,8 +156,7 @@ export const ROUTES = [
     group: 'permainan',
     layout: 'dev',
     element: QuestionResultPage,
-  },
-  {
+  },  {
     id: 'leaderboard',
     path: 'leaderboard',
     label: 'Peringkat',

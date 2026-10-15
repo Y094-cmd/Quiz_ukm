@@ -11,7 +11,7 @@ import { CheckIcon } from '../common/Icons.jsx'
  * supaya tidak terasa kaku.
  *
  * Begitu berkas .glb disiapkan, cukup isi kolom modelUrl pada
- * src/data/mock/charactersMock.js — cabang 3D di bawah akan langsung aktif
+ * src/data/characters.js — cabang 3D di bawah akan langsung aktif
  * tanpa mengubah kode lain.
  */
 export default function CharacterAvatar({

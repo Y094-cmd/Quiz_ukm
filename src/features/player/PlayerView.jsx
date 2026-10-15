@@ -12,7 +12,7 @@ import CharacterPicker from '../../components/game/CharacterPicker.jsx'
 import PinInput from '../../components/game/PinInput.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import { CheckCircleIcon, CloseIcon, TrophyIcon } from '../../components/common/Icons.jsx'
-import { CHARACTERS, findCharacter, pickRandomCharacter } from '../../data/mock/charactersMock.js'
+import { CHARACTERS, findCharacter, pickRandomCharacter } from '../../data/characters.js'
 import { signInAnonymously } from '../../lib/auth.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 import {

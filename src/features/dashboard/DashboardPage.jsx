@@ -11,18 +11,53 @@ import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
-import { CloseIcon, LibraryIcon, PlayIcon, PlusIcon, RocketIcon, SparklesIcon, TrophyIcon } from '../../components/common/Icons.jsx'
+import {
+  ClockIcon,
+  CloseIcon,
+  LibraryIcon,
+  PlayIcon,
+  PlusIcon,
+  ReportsIcon,
+  RocketIcon,
+  TargetIcon,
+  TrophyIcon,
+} from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { useAuthSession } from '../../lib/auth.js'
 import { listMyQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
+import { listSessionSummaries, getReportOverview } from '../../data/api/reports.js'
 import toast from '../../components/ui/toast.js'
 
 /**
  * Dasbor pembuat kuis.
  *
- * Data diambil dari Supabase. Tiga keadaan antarmuka ditangani sungguhan:
- * memuat (kerangka), kosong (ajakan membuat kuis), dan gagal (tombol coba lagi).
+ * SELURUHNYA DATA SUNGGUHAN dari Supabase — tidak ada angka contoh:
+ *   - jumlah kuis, soal, favorit  -> listMyQuizzes()
+ *   - jumlah permainan & ketepatan -> get_report_overview() (dihitung di database)
+ *   - sesi terakhir               -> listSessionSummaries()
+ *
+ * Tiga keadaan antarmuka ditangani sungguhan: memuat (kerangka), kosong
+ * (ajakan membuat kuis), dan gagal (tombol coba lagi).
  */
+
+/** Memformat waktu ISO ke bentuk ringkas berbahasa Indonesia. */
+function waktuSingkat(iso) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+
+  const selisih = Date.now() - date.getTime()
+  const menit = Math.round(selisih / 60000)
+
+  if (menit < 1) return 'baru saja'
+  if (menit < 60) return `${menit} menit lalu`
+
+  const jam = Math.round(menit / 60)
+  if (jam < 24) return `${jam} jam lalu`
+
+  return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+}
+
 export default function DashboardPage() {
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -31,8 +66,28 @@ export default function DashboardPage() {
   const userName =
     user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
 
-  const { loading, data, error, reload } = useAsync(() => listMyQuizzes(), [])
-  const quizzes = data || []
+  /*
+   * Kuis dan laporan dimuat bersamaan. Laporan gagal TIDAK boleh memblokir
+   * dasbor: bila pengguna belum pernah memainkan kuis, fungsi laporan bisa
+   * mengembalikan kosong dan itu bukan kesalahan.
+   */
+  const {
+    loading,
+    data,
+    error,
+    reload,
+  } = useAsync(async () => {
+    const [quizzes, overview, sessions] = await Promise.all([
+      listMyQuizzes(),
+      getReportOverview().catch(() => null),
+      listSessionSummaries(6).catch(() => []),
+    ])
+    return { quizzes, overview, sessions }
+  }, [])
+
+  const quizzes = data?.quizzes || []
+  const overview = data?.overview || null
+  const sessions = data?.sessions || []
 
   const visible = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -53,9 +108,9 @@ export default function DashboardPage() {
     }
   }
 
-  const totalPlays = quizzes.reduce((sum, quiz) => sum + (quiz.plays || 0), 0)
   const totalQuestions = quizzes.reduce((sum, quiz) => sum + (quiz.questionCount || 0), 0)
   const activeCount = quizzes.filter((quiz) => quiz.status === 'aktif').length
+  const favoriteCount = quizzes.filter((quiz) => quiz.favorite).length
 
   const stats = [
     {
@@ -71,8 +126,11 @@ export default function DashboardPage() {
       icon: PlayIcon,
       tone: 'violet',
       label: 'Total permainan',
-      value: totalPlays.toLocaleString('id-ID'),
-      hint: 'dari seluruh sesi',
+      value: (overview?.totalSessions ?? 0).toLocaleString('id-ID'),
+      hint:
+        overview?.totalParticipants > 0
+          ? `${overview.totalParticipants} peserta bergabung`
+          : 'dari seluruh sesi',
     },
     {
       id: 'questions',
@@ -84,10 +142,10 @@ export default function DashboardPage() {
     },
     {
       id: 'favorite',
-      icon: SparklesIcon,
+      icon: TargetIcon,
       tone: 'coral',
       label: 'Kuis favorit',
-      value: quizzes.filter((quiz) => quiz.favorite).length,
+      value: favoriteCount,
       hint: 'ditandai bintang',
     },
   ]
@@ -122,10 +180,12 @@ export default function DashboardPage() {
         {/* ------------------------------- Sambutan ------------------------------- */}
         <header className="flex flex-col gap-2">
           <h2 className="font-display text-2xl font-bold tracking-tight text-chalk">
-            Selamat datang kembali, Rani
+            Selamat datang kembali, {userName}
           </h2>
           <p className="text-sm text-chalk-mute">
-            Lanjutkan kuis yang sedang dikerjakan, atau mulai sesi baru hari ini.
+            {quizzes.length > 0
+              ? 'Lanjutkan kuis yang sedang dikerjakan, atau mulai sesi baru hari ini.'
+              : 'Mulai dengan membuat kuis pertama Anda, lalu mainkan bersama peserta.'}
           </p>
         </header>
 
@@ -221,10 +281,10 @@ export default function DashboardPage() {
                         quiz={quiz}
                         onToggleFavorite={toggleFavorite}
                         onHost={() => {
-                          window.location.hash = '/host'
+                          window.location.hash = `/host?quiz=${quiz.id}`
                         }}
                         onEdit={() => {
-                          window.location.hash = '/studio'
+                          window.location.hash = `/studio?quiz=${quiz.id}`
                         }}
                       />
                     ))}
@@ -279,6 +339,71 @@ export default function DashboardPage() {
                     Tambahkan gambar pada pertanyaan untuk meningkatkan keterlibatan peserta hingga
                     dua kali lipat.
                   </p>
+                </Card>
+
+                {/* --------------------------- Sesi terakhir --------------------------- */}
+                <Card padding="lg" className="flex flex-col gap-3">
+                  <div className="flex items-center gap-2">
+                    <ReportsIcon className="h-4 w-4 text-chalk-faint" />
+                    <h3 className="font-display text-base font-bold text-chalk">Sesi terakhir</h3>
+                  </div>
+
+                  {loading ? (
+                    <div className="flex flex-col gap-2">
+                      {Array.from({ length: 3 }).map((_, index) => (
+                        <Skeleton.Block key={index} className="h-12 w-full" />
+                      ))}
+                    </div>
+                  ) : sessions.length === 0 ? (
+                    <p className="text-xs leading-relaxed text-chalk-mute">
+                      Belum ada sesi yang dijalankan. Tekan <span className="font-bold text-chalk">Mulai sesi host</span> untuk
+                      membuka lobi pertama Anda.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col gap-2">
+                      {sessions.map((session) => (
+                        <li
+                          key={session.id}
+                          className="flex items-center gap-3 rounded-panel border border-hairline bg-surface px-3 py-2"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-bold text-chalk">
+                              {session.quizTitle}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-chalk-faint">
+                              <ClockIcon className="h-3 w-3" />
+                              {waktuSingkat(session.playedAt)}
+                              <span aria-hidden="true">·</span>
+                              {session.participants} peserta
+                            </span>
+                          </span>
+
+                          {session.totalAnswers > 0 ? (
+                            <span className="shrink-0 font-mono text-xs font-bold text-success">
+                              {session.accuracy}%
+                            </span>
+                          ) : (
+                            <Badge tone="neutral" size="sm" className="shrink-0">
+                              Tanpa jawaban
+                            </Badge>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {sessions.length > 0 ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      full
+                      onClick={() => {
+                        window.location.hash = '/reports'
+                      }}
+                    >
+                      Lihat semua laporan
+                    </Button>
+                  ) : null}
                 </Card>
               </aside>
             </section>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -13,9 +13,11 @@ import Tooltip from '../../components/ui/Tooltip.jsx'
 import ShapeIcon from '../../components/game/ShapeIcon.jsx'
 import { ANSWER_TONES } from '../../components/game/AnswerTile.jsx'
 import ImagePicker from '../../components/common/ImagePicker.jsx'
+import QuizPicker from '../../components/library/QuizPicker.jsx'
 import {
   ArrowLeftIcon,
   CheckIcon,
+  ChevronDownIcon,
   EyeIcon,
   PlayIcon,
   PlusIcon,
@@ -41,10 +43,8 @@ import toast from '../../components/ui/toast.js'
  *   benar-salah  dua pilihan tetap
  *   isian        satu jawaban singkat yang dicocokkan tanpa membedakan huruf besar/kecil
  *
- * CATATAN SIMULASI
- * ----------------
- * Tombol Simpan hanya menulis ke state komponen; gambar disimpan sebagai data
- * URL di memori. Penyimpanan permanen menunggu backend pada Phase 6.
+ * Kuis yang diedit dapat diganti lewat pemilih kuis, sehingga kuis kedua dan
+ * seterusnya juga bisa dibuka. Seluruh perubahan disimpan ke Supabase.
  */
 
 const TYPE_LABEL = {
@@ -154,34 +154,80 @@ function isComplete(question) {
   return question.answers.every((answer) => answer.text.trim())
 }
 
-export default function StudioPage() {
+export default function StudioPage({ params = {} }) {
   const [quiz, setQuiz] = useState(emptyQuiz)
   const [activeId, setActiveId] = useState(null)
   const [quizId, setQuizId] = useState(null)
   const [savedOpen, setSavedOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [shuffle, setShuffle] = useState(false)
   const [showRank, setShowRank] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [gantiSibuk, setGantiSibuk] = useState(false)
 
   /*
-   * Memuat kuis terbaru milik pengguna. Bila belum punya kuis sama sekali,
+   * Memuat daftar kuis milik pengguna. Bila belum punya kuis sama sekali,
    * satu kuis draf dibuat otomatis supaya Studio langsung dapat dipakai.
    */
-  const { loading, error, reload } = useAsync(async () => {
-    const daftar = await listMyQuizzes()
-    const target = daftar[0] || (await createQuiz({ title: 'Kuis tanpa judul' }))
-    const lengkap = await getQuizWithQuestions(target.id)
-
-    const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
-
-    setQuizId(target.id)
-    setQuiz({ ...lengkap, questions: pertanyaan })
-    setActiveId(pertanyaan[0].id)
-
-    return target
+  const {
+    loading,
+    data: daftar,
+    error,
+    reload,
+  } = useAsync(async () => {
+    const items = await listMyQuizzes()
+    const target = items[0] || (await createQuiz({ title: 'Kuis tanpa judul' }))
+    return await listMyQuizzes().then((ulang) => ulang.length > 0 ? ulang : [target])
   }, [])
+  const quizzes = daftar || []
+
+  /** Membuka satu kuis ke editor. */
+  const bukaKuis = useCallback(async (kuis) => {
+    if (!kuis) return
+    setGantiSibuk(true)
+    try {
+      const lengkap = await getQuizWithQuestions(kuis.id)
+      const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
+
+      setQuizId(kuis.id)
+      setQuiz({ ...lengkap, questions: pertanyaan })
+      setActiveId(pertanyaan[0].id)
+    } catch (issue) {
+      toast.error('Gagal membuka kuis', issue.message)
+    } finally {
+      setGantiSibuk(false)
+    }
+  }, [])
+
+  /*
+   * Kuis pertama dibuka otomatis setelah daftar selesai dimuat. Bila alamat
+   * memuat ?quiz=<id>, kuis itulah yang dibuka lebih dulu.
+   */
+  useEffect(() => {
+    if (loading || quizId || quizzes.length === 0) return
+
+    const diminta = params.quiz ? quizzes.find((kuis) => kuis.id === params.quiz) : null
+    bukaKuis(diminta || quizzes[0])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, quizzes, quizId, params.quiz])
+
+  /** Membuat kuis baru lalu langsung membukanya di editor. */
+  const kuisBaru = async () => {
+    setPickerOpen(false)
+    setGantiSibuk(true)
+    try {
+      const dibuat = await createQuiz({ title: 'Kuis tanpa judul' })
+      await reload()
+      await bukaKuis(dibuat)
+      toast.success('Kuis baru dibuat', 'Beri judul lalu tambahkan soal.')
+    } catch (issue) {
+      toast.error('Gagal membuat kuis', issue.message)
+    } finally {
+      setGantiSibuk(false)
+    }
+  }
 
   /** Menyimpan seluruh kuis ke server. */
   const simpan = async () => {
@@ -399,15 +445,26 @@ export default function StudioPage() {
           />
 
           <div className="min-w-0 flex-1">
-            <input
-              value={quiz.title}
-              onChange={(event) => setQuiz((current) => ({ ...current, title: event.target.value }))}
-              aria-label="Judul kuis"
-              placeholder="Judul kuis"
-              className="w-full max-w-md rounded-panel border border-transparent bg-transparent px-2 py-1
-                font-display text-lg font-bold text-chalk transition-colors
-                hover:border-hairline focus:border-accent-blue focus:bg-surface-soft focus:outline-none"
-            />
+            <div className="flex items-center gap-1.5">
+              <input
+                value={quiz.title}
+                onChange={(event) => setQuiz((current) => ({ ...current, title: event.target.value }))}
+                aria-label="Judul kuis"
+                placeholder="Judul kuis"
+                className="w-full max-w-md rounded-panel border border-transparent bg-transparent px-2 py-1
+                  font-display text-lg font-bold text-chalk transition-colors
+                  hover:border-hairline focus:border-accent-blue focus:bg-surface-soft focus:outline-none"
+              />
+
+              <Tooltip label="Ganti kuis">
+                <IconButton
+                  icon={ChevronDownIcon}
+                  label="Ganti kuis yang diedit"
+                  size="sm"
+                  onClick={() => setPickerOpen(true)}
+                />
+              </Tooltip>
+            </div>
             <div className="flex flex-wrap items-center gap-2 px-2 pt-0.5">
               <Badge tone={allComplete ? 'success' : 'warning'} size="sm" dot>
                 {completeCount}/{quiz.questions.length} soal lengkap
@@ -655,12 +712,13 @@ export default function StudioPage() {
           </Card>
 
           <Card padding="lg" variant="glass" className="flex flex-col gap-2">
-            <Badge tone="cyan" dot>
-              Belum tersimpan ke server
+            <Badge tone="success" dot>
+              Tersimpan di server
             </Badge>
             <p className="text-xs leading-relaxed text-chalk-mute">
-              Tombol Simpan baru menulis ke state antarmuka. Gambar disimpan di memori peramban.
-              Penyimpanan permanen menunggu backend pada Phase 6.
+              Kuis ini tersimpan di Supabase. Tekan <span className="font-bold text-chalk">Simpan</span>{' '}
+              setelah mengubah soal, lalu tutup dan buka kembali halaman ini untuk memastikan
+              perubahannya tetap ada.
             </p>
           </Card>
         </aside>
@@ -763,7 +821,7 @@ export default function StudioPage() {
         open={savedOpen}
         onClose={() => setSavedOpen(false)}
         title="Kuis siap dimainkan"
-        description="Perubahan tersimpan selama sesi ini."
+        description="Perubahan tersimpan di server."
         size="sm"
         footer={
           <>
@@ -794,13 +852,27 @@ export default function StudioPage() {
               </p>
             </div>
           ) : null}
-          <div className="rounded-panel border border-warning/30 bg-warning/10 px-4 py-3">
-            <p className="text-xs font-bold text-warning">
-              Penyimpanan masih lokal. Kuis akan hilang jika halaman dimuat ulang.
-            </p>
-          </div>
         </div>
       </Modal>
+
+      {/* --------------------------------- Modal ganti kuis --------------------------------- */}
+      <QuizPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        quizzes={quizzes}
+        loading={loading || gantiSibuk}
+        error={error}
+        onRetry={reload}
+        currentId={quizId}
+        title="Pilih kuis yang diedit"
+        description="Perubahan pada kuis ini hanya tersimpan bila Anda menekan Simpan."
+        onSelect={(kuis) => {
+          setPickerOpen(false)
+          if (kuis.id === quizId) return
+          bukaKuis(kuis)
+        }}
+        onCreate={kuisBaru}
+      />
 
       {/* --------------------------------- Modal pratinjau --------------------------------- */}
       <Modal

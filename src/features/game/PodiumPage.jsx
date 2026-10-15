@@ -5,28 +5,87 @@ import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
-import { HomeIcon, RocketIcon, TrophyIcon } from '../../components/common/Icons.jsx'
-import { MOCK_PLAYERS, MOCK_SESSION } from '../../data/mock/gameMock.js'
+import EmptyState from '../../components/ui/EmptyState.jsx'
+import ErrorState from '../../components/ui/ErrorState.jsx'
+import Spinner from '../../components/ui/Spinner.jsx'
+import { HomeIcon, LibraryIcon, RocketIcon, TrophyIcon } from '../../components/common/Icons.jsx'
+import useSessionResult, { sesiTersimpan, ingatSesi } from '../../lib/useSessionResult.js'
 
 /**
  * Halaman mandiri: podium akhir sesi.
  *
- * CATATAN SIMULASI
- * ----------------
- * Skor akhir berasal dari src/data/mock/gameMock.js. Perhitungan skor
- * sesungguhnya akan dilakukan server pada Phase 7.
+ * Skor akhir berasal dari database (get_leaderboard), bukan dari peramban.
+ *
+ * Dapat dibuka langsung lewat alamat:
+ *   #/podium?session=<uuid>
  */
-export default function PodiumPage() {
-  const champion = MOCK_PLAYERS[0]
-  const rest = MOCK_PLAYERS.slice(3)
+export default function PodiumPage({ params = {} }) {
+  const sessionId = params.session || sesiTersimpan()
+  const { loading, error, detail, players } = useSessionResult(sessionId)
+
+  const champion = players[0]
+  const rest = players.slice(3)
+
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas">
+        <Spinner size="lg" label="Menyiapkan podium" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
+        <ErrorState
+          title="Podium tidak dapat dibuka"
+          description={error.message}
+          action={
+            <Button
+              variant="brand"
+              onClick={() => {
+                window.location.hash = '/host'
+              }}
+            >
+              Mulai sesi baru
+            </Button>
+          }
+          className="max-w-lg"
+        />
+      </div>
+    )
+  }
+
+  if (!sessionId || players.length === 0) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
+        <EmptyState
+          icon={LibraryIcon}
+          title="Belum ada juara"
+          description="Podium menampilkan tiga skor tertinggi dari sesi yang sudah dimainkan. Mulai sesi dulu di layar host."
+          action={
+            <Button
+              variant="brand"
+              onClick={() => {
+                window.location.hash = '/host'
+              }}
+            >
+              Buka layar host
+            </Button>
+          }
+          className="max-w-lg"
+        />
+      </div>
+    )
+  }
 
   return (
     <StageLayout
       topbar={
         <StageTopBar
-          pin={MOCK_SESSION.pin}
-          quizTitle={MOCK_SESSION.quizTitle}
-          participants={MOCK_PLAYERS.length}
+          pin={detail.pin}
+          quizTitle={detail.quizTitle}
+          participants={detail.participantCount}
         />
       }
       controls={
@@ -35,7 +94,7 @@ export default function PodiumPage() {
             size="sm"
             variant="secondary"
             onClick={() => {
-              window.location.hash = '/leaderboard'
+              window.location.hash = `/leaderboard?session=${sessionId}`
             }}
           >
             Peringkat lengkap
@@ -45,6 +104,7 @@ export default function PodiumPage() {
             variant="brand"
             leadingIcon={RocketIcon}
             onClick={() => {
+              ingatSesi(null)
               window.location.hash = '/host'
             }}
           >
@@ -72,7 +132,7 @@ export default function PodiumPage() {
           ) : null}
         </header>
 
-        <PodiumStage players={MOCK_PLAYERS.slice(0, 3)} />
+        <PodiumStage players={players.slice(0, 3)} />
 
         {rest.length > 0 ? (
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
@@ -94,7 +154,8 @@ export default function PodiumPage() {
             variant="primary"
             leadingIcon={HomeIcon}
             onClick={() => {
-              window.location.hash = '/dashboard';
+              ingatSesi(null)
+              window.location.hash = '/dashboard'
             }}
           >
             Kembali ke dasbor
@@ -102,7 +163,7 @@ export default function PodiumPage() {
           <Button
             variant="ghost"
             onClick={() => {
-              window.location.hash = '/library';
+              window.location.hash = '/library'
             }}
           >
             Buka perpustakaan
