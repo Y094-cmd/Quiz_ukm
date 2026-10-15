@@ -17,16 +17,17 @@ import {
   LibraryIcon,
   PlusIcon,
 } from '../../components/common/Icons.jsx'
-import { MOCK_GROUP_MEMBERS, MOCK_GROUPS } from '../../data/mock/groupsMock.js'
+import ErrorState from '../../components/ui/ErrorState.jsx'
+import Skeleton from '../../components/ui/Skeleton.jsx'
+import useAsync from '../../lib/useAsync.js'
+import { listMyGroups, listGroupMembers, createGroup as createGroupApi } from '../../data/api/groups.js'
 import toast from '../../components/ui/toast.js'
 
 /**
  * Halaman Grup: kumpulan orang yang berbagi kuis.
  *
- * CATATAN SIMULASI
- * ----------------
- * Data berasal dari src/data/mock/groupsMock.js. Anggota grup yang ditampilkan
- * pada panel detail masih data contoh yang sama untuk semua grup.
+ * Data diambil dari Supabase lewat fungsi get_my_groups() dan
+ * get_group_members(). Lihat supabase/migrations/0002_laporan.sql.
  */
 
 const TONE_BAR = {
@@ -36,6 +37,24 @@ const TONE_BAR = {
   coral: 'bg-accent-coral',
 }
 
+const TONES = ['blue', 'violet', 'cyan', 'coral']
+
+/** Warna aksen diturunkan dari nama grup supaya selalu sama untuk grup yang sama. */
+function toneFor(name = '') {
+  let hash = 0
+  for (let index = 0; index < name.length; index += 1) {
+    hash = (hash + name.charCodeAt(index) * (index + 1)) % 997
+  }
+  return TONES[hash % TONES.length]
+}
+
+function formatTanggal(iso) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export default function GroupsPage() {
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -43,27 +62,48 @@ export default function GroupsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [nameError, setNameError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const { loading, data, error, reload } = useAsync(() => listMyGroups(), [])
+  const groups = data || []
+
+  /** Anggota hanya diambil saat sebuah grup dibuka. */
+  const { data: members, loading: membersLoading } = useAsync(
+    () => (selected ? listGroupMembers(selected.id) : Promise.resolve([])),
+    [selected?.id]
+  )
 
   const visible = useMemo(() => {
     const keyword = search.trim().toLowerCase()
-    if (!keyword) return MOCK_GROUPS
-    return MOCK_GROUPS.filter(
+    if (!keyword) return groups
+    return groups.filter(
       (group) =>
         group.name.toLowerCase().includes(keyword) ||
-        group.description.toLowerCase().includes(keyword)
+        (group.description || '').toLowerCase().includes(keyword)
     )
-  }, [search])
+  }, [groups, search])
 
-  const createGroup = () => {
+  const createGroup = async () => {
     const trimmed = newName.trim()
     if (trimmed.length < 3) {
       setNameError('Nama grup minimal 3 karakter.')
       return
     }
-    setNameError('')
-    setCreateOpen(false)
-    setNewName('')
-    toast.success('Grup dibuat', `"${trimmed}" siap digunakan. (masih simulasi lokal)`)
+
+    setBusy(true)
+    try {
+      await createGroupApi({ name: trimmed })
+      setNameError('')
+      setCreateOpen(false)
+      setNewName('')
+      toast.success('Grup dibuat', `"${trimmed}" siap digunakan.`)
+      reload()
+    } catch (issue) {
+      setNameError(issue.message)
+      toast.error('Gagal membuat grup', issue.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -98,7 +138,19 @@ export default function GroupsPage() {
         </header>
 
         {/* ---------------------------------- Daftar ---------------------------------- */}
-        {visible.length === 0 ? (
+        {error ? (
+          <ErrorState
+            title="Gagal memuat grup"
+            description={error.message || 'Daftar grup tidak dapat diambil.'}
+            onRetry={reload}
+          />
+        ) : loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Skeleton.Block key={index} className="h-[230px] w-full" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
           <EmptyState
             icon={GroupsIcon}
             title="Grup tidak ditemukan"
@@ -123,7 +175,7 @@ export default function GroupsPage() {
                 accent="blue"
                 className="flex flex-col overflow-hidden"
               >
-                <div className={'h-1 w-full ' + (TONE_BAR[group.tone] || TONE_BAR.blue)} />
+                <div className={'h-1 w-full ' + (TONE_BAR[toneFor(group.name)] || TONE_BAR.blue)} />
 
                 <div className="flex flex-1 flex-col gap-4 p-5">
                   <div className="flex items-start justify-between gap-3">
@@ -132,7 +184,7 @@ export default function GroupsPage() {
                         {group.name}
                       </h3>
                       <p className="mt-1 text-xs font-semibold text-chalk-faint">
-                        Aktivitas terakhir {group.lastActivity}
+                        Dibuat {formatTanggal(group.createdAt)}
                       </p>
                     </div>
 
@@ -214,18 +266,26 @@ export default function GroupsPage() {
             </p>
 
             <div className="dark-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
-              {MOCK_GROUP_MEMBERS.map((member) => (
-                <PlayerBadge
-                  key={member.id}
-                  name={member.name}
-                  size="sm"
-                  trailing={
-                    <span className="shrink-0 text-[11px] font-bold text-chalk-faint">
-                      {member.role}
-                    </span>
-                  }
-                />
-              ))}
+              {membersLoading ? (
+                <Skeleton.Text lines={4} />
+              ) : (members || []).length === 0 ? (
+                <p className="py-6 text-center text-sm text-chalk-faint">
+                  Belum ada anggota lain di grup ini.
+                </p>
+              ) : (
+                (members || []).map((member) => (
+                  <PlayerBadge
+                    key={member.id}
+                    name={member.name}
+                    size="sm"
+                    trailing={
+                      <span className="shrink-0 text-[11px] font-bold text-chalk-faint">
+                        {member.role}
+                      </span>
+                    }
+                  />
+                ))
+              )}
             </div>
           </Card>
         </div>

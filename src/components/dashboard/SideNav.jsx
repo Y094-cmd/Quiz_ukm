@@ -2,12 +2,12 @@ import BrandLogo from '../brand/BrandLogo.jsx'
 import { cn } from '../../lib/cn.js'
 import {
   GroupsIcon,
-  HelpIcon,
   HomeIcon,
   LibraryIcon,
   PlusIcon,
   ReportsIcon,
   SparklesIcon,
+  UserIcon,
 } from '../common/Icons.jsx'
 
 /**
@@ -23,6 +23,7 @@ export const DEFAULT_NAV_ITEMS = [
   { id: 'studio', label: 'Studio Kuis', href: '#/studio', icon: SparklesIcon },
   { id: 'reports', label: 'Laporan', href: '#/reports', icon: ReportsIcon },
   { id: 'groups', label: 'Grup', href: '#/groups', icon: GroupsIcon },
+  { id: 'profile', label: 'Profil', href: '#/profile', icon: UserIcon },
 ]
 
 export default function SideNav({
@@ -83,14 +84,7 @@ export default function SideNav({
         })}
       </ul>
 
-      <a
-        href="#/system"
-        className="mt-auto flex items-center gap-3 rounded-panel px-3 py-2.5 text-sm font-bold
-          text-chalk-faint transition-colors hover:bg-white/5 hover:text-chalk-mute"
-      >
-        <HelpIcon className="h-5 w-5 shrink-0" />
-        Bantuan
-      </a>
+      {/* Tautan bantuan dihapus: halaman design system bukan bagian produk. */}
     </nav>
   )
 }

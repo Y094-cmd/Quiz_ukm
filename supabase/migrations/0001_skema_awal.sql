@@ -53,7 +53,7 @@ create index if not exists quizzes_owner_idx on public.quizzes (owner_id, update
 create table if not exists public.questions (
   id              uuid primary key default gen_random_uuid(),
   quiz_id         uuid not null references public.quizzes(id) on delete cascade,
-  position        int  not null check (position >= 0),
+  order_index     int  not null check (order_index >= 0),
   type            text not null default 'ganda' check (type in ('ganda', 'benar-salah', 'isian')),
   prompt          text not null default '',
   media_url       text,
@@ -62,22 +62,22 @@ create table if not exists public.questions (
   -- Hanya dipakai untuk tipe 'isian'. Pencocokan mengabaikan huruf besar/kecil.
   accepted_answer text,
   created_at      timestamptz not null default now(),
-  unique (quiz_id, position)
+  unique (quiz_id, order_index)
 );
 
-create index if not exists questions_quiz_idx on public.questions (quiz_id, position);
+create index if not exists questions_quiz_idx on public.questions (quiz_id, order_index);
 
 -- --------------------------- 1.4 Pilihan jawaban ---------------------------
 create table if not exists public.answer_options (
   id          uuid primary key default gen_random_uuid(),
   question_id uuid not null references public.questions(id) on delete cascade,
-  position    int  not null check (position between 0 and 3),
+  order_index int  not null check (order_index between 0 and 3),
   text        text not null default '',
   is_correct  boolean not null default false,
-  unique (question_id, position)
+  unique (question_id, order_index)
 );
 
-create index if not exists answer_options_question_idx on public.answer_options (question_id, position);
+create index if not exists answer_options_question_idx on public.answer_options (question_id, order_index);
 
 -- ------------------------------- 1.5 Grup -------------------------------
 create table if not exists public.groups (
@@ -227,8 +227,8 @@ declare
   v_limit_ms   int;
   v_is_correct boolean := false;
   v_points     int := 0;
-  v_base       int := 600;   -- poin dasar untuk jawaban benar
-  v_bonus      int := 400;   -- tambahan maksimum bila menjawab seketika
+  v_base       int := 500;   -- poin minimum untuk jawaban benar (mepet batas waktu)
+  v_bonus      int := 500;   -- tambahan bila menjawab seketika -> total maksimum 1000
 begin
   select * into v_question from public.questions where id = new.question_id;
   if not found then
@@ -477,14 +477,14 @@ $$;
 
 -- 4.5 Papan peringkat. Memakai kolom skor yang sudah dihitung server.
 create or replace function public.get_leaderboard(p_session_id uuid)
-returns table (rank int, player_id uuid, nickname text, score int)
+returns table (rank_no int, player_id uuid, nickname text, score int)
 language sql
 security definer
 set search_path = public
 stable
 as $$
   select
-    (row_number() over (order by p.score desc, p.joined_at asc))::int as rank,
+    (row_number() over (order by p.score desc, p.joined_at asc))::int as rank_no,
     p.id, p.nickname, p.score
   from public.game_players p
   where p.session_id = p_session_id
@@ -493,21 +493,119 @@ $$;
 
 -- 4.6 Sebaran jawaban satu pertanyaan, untuk grafik di layar host.
 create or replace function public.get_answer_distribution(p_session_id uuid, p_question_id uuid)
-returns table (option_id uuid, position int, label text, is_correct boolean, total int)
+returns table (option_id uuid, order_index int, label text, is_correct boolean, total int)
 language sql
 security definer
 set search_path = public
 stable
 as $$
   select
-    o.id, o.position, o.text, o.is_correct,
+    o.id, o.order_index, o.text, o.is_correct,
     count(a.id)::int as total
   from public.answer_options o
   left join public.game_answers a
          on a.selected_option_id = o.id and a.session_id = p_session_id
   where o.question_id = p_question_id
-  group by o.id, o.position, o.text, o.is_correct
-  order by o.position;
+  group by o.id, o.order_index, o.text, o.is_correct
+  order by o.order_index;
+$$;
+
+
+-- ============================================================================
+-- 4B. FUNGSI BANTU UNTUK ROW LEVEL SECURITY
+-- ============================================================================
+-- MENGAPA FUNGSI INI ADA
+--
+-- Policy RLS yang berisi subquery ke tabel lain akan IKUT menjalankan policy
+-- tabel tersebut. Bila dua tabel saling memeriksa — misalnya `groups` memeriksa
+-- `group_members`, dan `group_members` memeriksa `groups` — PostgreSQL berhenti
+-- dengan galat:
+--
+--   ERROR: infinite recursion detected in policy for relation "group_members"
+--
+-- Fungsi di bawah ditulis SECURITY DEFINER sehingga pemeriksaan izin di
+-- dalamnya BERJALAN DI LUAR RLS. Inilah yang memutus rantai pemanggilan itu.
+-- Policy tidak boleh lagi berisi subquery langsung ke tabel lain; gunakan
+-- fungsi-fungsi ini.
+-- ============================================================================
+
+create or replace function public.is_group_member(p_group_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.group_members m
+    where m.group_id = p_group_id and m.user_id = p_user_id
+  );
+$$;
+
+create or replace function public.is_group_owner(p_group_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.groups g
+    where g.id = p_group_id and g.owner_id = p_user_id
+  );
+$$;
+
+create or replace function public.owns_quiz(p_quiz_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.quizzes q
+    where q.id = p_quiz_id and q.owner_id = p_user_id
+  );
+$$;
+
+create or replace function public.owns_question(p_question_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.questions q
+    join public.quizzes z on z.id = q.quiz_id
+    where q.id = p_question_id and z.owner_id = p_user_id
+  );
+$$;
+
+-- Boleh dibaca bila: milik sendiri, publik, atau dibagikan ke grup yang diikuti.
+create or replace function public.can_read_quiz(p_quiz_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.quizzes q
+    where q.id = p_quiz_id
+      and (
+        q.owner_id = p_user_id
+        or q.visibility = 'publik'
+        or (
+          q.visibility = 'grup'
+          and exists (
+            select 1
+            from public.group_quizzes gq
+            join public.group_members gm on gm.group_id = gq.group_id
+            where gq.quiz_id = q.id and gm.user_id = p_user_id
+          )
+        )
+      )
+  );
+$$;
+
+create or replace function public.is_session_host(p_session_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.game_sessions s
+    where s.id = p_session_id and s.host_id = p_user_id
+  );
+$$;
+
+create or replace function public.is_session_player(p_session_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.game_players p
+    where p.session_id = p_session_id and p.auth_user_id = p_user_id
+  );
+$$;
+
+create or replace function public.owns_player_row(p_player_id uuid, p_user_id uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select exists (
+    select 1 from public.game_players p
+    where p.id = p_player_id and p.auth_user_id = p_user_id
+  );
 $$;
 
 
@@ -544,19 +642,7 @@ create policy profiles_insert_own on public.profiles
 -- dibagikan ke grup tempat ia menjadi anggota.
 drop policy if exists quizzes_select on public.quizzes;
 create policy quizzes_select on public.quizzes
-  for select using (
-    owner_id = auth.uid()
-    or visibility = 'publik'
-    or (
-      visibility = 'grup'
-      and exists (
-        select 1
-        from public.group_quizzes gq
-        join public.group_members gm on gm.group_id = gq.group_id
-        where gq.quiz_id = quizzes.id and gm.user_id = auth.uid()
-      )
-    )
-  );
+  for select using (public.can_read_quiz(id, auth.uid()));
 
 drop policy if exists quizzes_insert_own on public.quizzes;
 create policy quizzes_insert_own on public.quizzes
@@ -574,53 +660,27 @@ create policy quizzes_delete_own on public.quizzes
 -- Mengikuti izin kuis induknya.
 drop policy if exists questions_select on public.questions;
 create policy questions_select on public.questions
-  for select using (
-    exists (select 1 from public.quizzes q where q.id = questions.quiz_id)
-  );
+  for select using (public.can_read_quiz(quiz_id, auth.uid()));
 
 drop policy if exists questions_write_own on public.questions;
 create policy questions_write_own on public.questions
-  for all using (
-    exists (select 1 from public.quizzes q where q.id = questions.quiz_id and q.owner_id = auth.uid())
-  ) with check (
-    exists (select 1 from public.quizzes q where q.id = questions.quiz_id and q.owner_id = auth.uid())
-  );
+  for all using (public.owns_quiz(quiz_id, auth.uid()))
+  with check (public.owns_quiz(quiz_id, auth.uid()));
 
 drop policy if exists answer_options_select on public.answer_options;
 create policy answer_options_select on public.answer_options
-  for select using (
-    exists (
-      select 1 from public.questions q
-      join public.quizzes z on z.id = q.quiz_id
-      where q.id = answer_options.question_id
-    )
-  );
+  for select using (public.owns_question(question_id, auth.uid()));
 
 drop policy if exists answer_options_write_own on public.answer_options;
 create policy answer_options_write_own on public.answer_options
-  for all using (
-    exists (
-      select 1 from public.questions q
-      join public.quizzes z on z.id = q.quiz_id
-      where q.id = answer_options.question_id and z.owner_id = auth.uid()
-    )
-  ) with check (
-    exists (
-      select 1 from public.questions q
-      join public.quizzes z on z.id = q.quiz_id
-      where q.id = answer_options.question_id and z.owner_id = auth.uid()
-    )
-  );
+  for all using (public.owns_question(question_id, auth.uid()))
+  with check (public.owns_question(question_id, auth.uid()));
 
 -- -------------------------------- Grup --------------------------------
 drop policy if exists groups_select_member on public.groups;
 create policy groups_select_member on public.groups
   for select using (
-    owner_id = auth.uid()
-    or exists (
-      select 1 from public.group_members gm
-      where gm.group_id = groups.id and gm.user_id = auth.uid()
-    )
+    owner_id = auth.uid() or public.is_group_member(id, auth.uid())
   );
 
 drop policy if exists groups_insert_own on public.groups;
@@ -638,36 +698,22 @@ create policy groups_delete_owner on public.groups
 drop policy if exists group_members_select on public.group_members;
 create policy group_members_select on public.group_members
   for select using (
-    user_id = auth.uid()
-    or exists (
-      select 1 from public.groups g where g.id = group_members.group_id and g.owner_id = auth.uid()
-    )
+    user_id = auth.uid() or public.is_group_owner(group_id, auth.uid())
   );
 
 drop policy if exists group_members_manage on public.group_members;
 create policy group_members_manage on public.group_members
-  for all using (
-    exists (select 1 from public.groups g where g.id = group_members.group_id and g.owner_id = auth.uid())
-  ) with check (
-    exists (select 1 from public.groups g where g.id = group_members.group_id and g.owner_id = auth.uid())
-  );
+  for all using (public.is_group_owner(group_id, auth.uid()))
+  with check (public.is_group_owner(group_id, auth.uid()));
 
 drop policy if exists group_quizzes_select on public.group_quizzes;
 create policy group_quizzes_select on public.group_quizzes
-  for select using (
-    exists (
-      select 1 from public.group_members gm
-      where gm.group_id = group_quizzes.group_id and gm.user_id = auth.uid()
-    )
-  );
+  for select using (public.is_group_member(group_id, auth.uid()));
 
 drop policy if exists group_quizzes_manage on public.group_quizzes;
 create policy group_quizzes_manage on public.group_quizzes
-  for all using (
-    exists (select 1 from public.groups g where g.id = group_quizzes.group_id and g.owner_id = auth.uid())
-  ) with check (
-    exists (select 1 from public.groups g where g.id = group_quizzes.group_id and g.owner_id = auth.uid())
-  );
+  for all using (public.is_group_owner(group_id, auth.uid()))
+  with check (public.is_group_owner(group_id, auth.uid()));
 
 -- ---------------------------- Sesi permainan ----------------------------
 -- Host: akses penuh. Peserta: hanya boleh MELIHAT sesi tempat ia terdaftar.
@@ -677,12 +723,7 @@ create policy game_sessions_host_all on public.game_sessions
 
 drop policy if exists game_sessions_player_select on public.game_sessions;
 create policy game_sessions_player_select on public.game_sessions
-  for select using (
-    exists (
-      select 1 from public.game_players p
-      where p.session_id = game_sessions.id and p.auth_user_id = auth.uid()
-    )
-  );
+  for select using (public.is_session_player(id, auth.uid()));
 
 -- -------------------------------- Peserta --------------------------------
 -- Peserta boleh melihat daftar peserta pada sesi yang ia ikuti (untuk lobi),
@@ -690,15 +731,7 @@ create policy game_sessions_player_select on public.game_sessions
 drop policy if exists game_players_select on public.game_players;
 create policy game_players_select on public.game_players
   for select using (
-    auth_user_id = auth.uid()
-    or exists (
-      select 1 from public.game_sessions s
-      where s.id = game_players.session_id and s.host_id = auth.uid()
-    )
-    or exists (
-      select 1 from public.game_players me
-      where me.session_id = game_players.session_id and me.auth_user_id = auth.uid()
-    )
+    auth_user_id = auth.uid() or public.is_session_host(session_id, auth.uid())
   );
 
 -- -------------------------------- Jawaban --------------------------------
@@ -707,14 +740,8 @@ create policy game_players_select on public.game_players
 drop policy if exists game_answers_select on public.game_answers;
 create policy game_answers_select on public.game_answers
   for select using (
-    exists (
-      select 1 from public.game_players p
-      where p.id = game_answers.player_id and p.auth_user_id = auth.uid()
-    )
-    or exists (
-      select 1 from public.game_sessions s
-      where s.id = game_answers.session_id and s.host_id = auth.uid()
-    )
+    public.owns_player_row(player_id, auth.uid())
+    or public.is_session_host(session_id, auth.uid())
   );
 
 -- Tidak ada policy INSERT/UPDATE/DELETE untuk peserta: seluruh penulisan

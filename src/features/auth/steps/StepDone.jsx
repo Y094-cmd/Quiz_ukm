@@ -12,7 +12,7 @@ import { userTypes, workplaces } from '../stepsData.js'
  * Akun belum benar-benar dibuat. Halaman ini hanya merangkum pilihan pengguna
  * dan menegaskan bahwa tidak ada data yang dikirim ke server.
  */
-export default function StepDone({ data, onFinish }) {
+export default function StepDone({ data, onFinish, busy = false }) {
   const role = userTypes.find((item) => item.id === data.userType)
   const place = workplaces.find((item) => item.id === data.workplace)
 
@@ -52,8 +52,15 @@ export default function StepDone({ data, onFinish }) {
         Autentikasi sungguhan menyusul pada Phase 6
       </Badge>
 
-      <Button variant="brand" size="lg" full leadingIcon={RocketIcon} onClick={onFinish}>
-        Mulai pakai CodeLabz Quiz
+      <Button
+        variant="brand"
+        size="lg"
+        full
+        loading={busy}
+        leadingIcon={RocketIcon}
+        onClick={onFinish}
+      >
+        {busy ? 'Membuat akun' : 'Buat akun saya'}
       </Button>
     </div>
   )

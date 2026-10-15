@@ -2,6 +2,7 @@ import Button from '../../../components/ui/Button.jsx'
 import Checkbox from '../../../components/ui/Checkbox.jsx'
 import Input from '../../../components/ui/Input.jsx'
 import { GoogleIcon } from '../../../components/common/Icons.jsx'
+import { useEnabledProviders } from '../../../lib/auth.js'
 
 /**
  * Langkah 1: pilihan metode pendaftaran.
@@ -14,6 +15,10 @@ import { GoogleIcon } from '../../../components/common/Icons.jsx'
  */
 export default function StepSignUpOptions({ data, patch, onSubmit, onGoogle }) {
   const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())
+  const passwordValid = (data.password || '').length >= 6
+  const passwordMatches = data.password === data.password2
+  const canContinue = emailIsValid && passwordValid && passwordMatches
+  const providers = useEnabledProviders()
 
   return (
     <div className="flex flex-col gap-5">
@@ -24,15 +29,20 @@ export default function StepSignUpOptions({ data, patch, onSubmit, onGoogle }) {
         </p>
       </header>
 
-      <Button variant="secondary" full leadingIcon={GoogleIcon} onClick={onGoogle}>
-        Lanjutkan dengan Google
-      </Button>
+      {/* Tombol Google hanya tampil bila providernya benar-benar aktif. */}
+      {providers.google ? (
+        <>
+          <Button variant="secondary" full leadingIcon={GoogleIcon} onClick={onGoogle}>
+            Lanjutkan dengan Google
+          </Button>
 
-      <div className="flex items-center gap-3">
-        <span className="h-px flex-1 bg-hairline" />
-        <span className="text-xs font-bold text-chalk-faint">atau</span>
-        <span className="h-px flex-1 bg-hairline" />
-      </div>
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-hairline" />
+            <span className="text-xs font-bold text-chalk-faint">atau</span>
+            <span className="h-px flex-1 bg-hairline" />
+          </div>
+        </>
+      ) : null}
 
       <Input
         id="auth-email"
@@ -42,9 +52,33 @@ export default function StepSignUpOptions({ data, patch, onSubmit, onGoogle }) {
         value={data.email}
         onChange={(event) => patch({ email: event.target.value })}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && emailIsValid) onSubmit()
+          if (event.key === 'Enter' && canContinue) onSubmit()
         }}
         hint="Kami memakai email ini hanya untuk keperluan akun."
+        required
+      />
+
+      <Input
+        id="auth-password"
+        type="password"
+        label="Kata sandi"
+        placeholder="Minimal 6 karakter"
+        value={data.password || ''}
+        onChange={(event) => patch({ password: event.target.value })}
+        hint="Minimal 6 karakter."
+        required
+      />
+
+      <Input
+        id="auth-password2"
+        type="password"
+        label="Ulangi kata sandi"
+        placeholder="Ketik ulang kata sandi Anda"
+        value={data.password2 || ''}
+        onChange={(event) => patch({ password2: event.target.value })}
+        error={
+          data.password2 && !passwordMatches ? 'Kata sandi tidak sama.' : undefined
+        }
         required
       />
 
@@ -63,7 +97,7 @@ export default function StepSignUpOptions({ data, patch, onSubmit, onGoogle }) {
         />
       </div>
 
-      <Button variant="brand" size="lg" full disabled={!emailIsValid} onClick={onSubmit}>
+      <Button variant="brand" size="lg" full disabled={!canContinue} onClick={onSubmit}>
         Lanjutkan
       </Button>
 

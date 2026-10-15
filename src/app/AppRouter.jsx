@@ -3,14 +3,13 @@ import { Suspense } from 'react'
 import Spinner from '../components/ui/Spinner.jsx'
 import ToastHost from '../components/ui/ToastHost.jsx'
 import PageTransition from '../components/common/PageTransition.jsx'
+import RequireAuth from '../features/auth/RequireAuth.jsx'
 import { getRoute } from './routes.js'
 import useHashRouter from './useHashRouter.js'
 
 /**
  * Latar gelap identitas Cyber-Arcade.
- *
- * Sejak Phase 2 penyempurnaan, SELURUH halaman sudah memakai tema gelap —
- * termasuk wizard registrasi. Karena itu tidak ada lagi layout berlatar putih.
+ * Seluruh halaman memakai tema gelap, termasuk wizard registrasi.
  */
 function DarkLayout({ children }) {
   return <div className="min-h-dvh bg-canvas text-chalk">{children}</div>
@@ -20,6 +19,17 @@ const LAYOUTS = {
   dev: DarkLayout,
   public: DarkLayout,
 }
+
+/**
+ * Kelompok route yang WAJIB masuk terlebih dahulu.
+ *
+ * Ditentukan dari KELOMPOKNYA, bukan satu per satu, supaya halaman baru yang
+ * ditambahkan nanti otomatis ikut terkunci dan tidak ada yang terlewat.
+ *
+ *   aplikasi   Dasbor, Perpustakaan, Studio, Laporan, Grup, Profil
+ *   permainan  Host View, Player View, Hasil, Peringkat, Podium
+ */
+const PROTECTED_GROUPS = new Set(['aplikasi', 'permainan'])
 
 function PageLoader() {
   return (
@@ -33,12 +43,9 @@ function PageLoader() {
  * Penentu halaman berdasarkan hash.
  *
  * Setiap halaman menerima prop seragam:
- *   onExit()   kembali ke dasbor (dipakai wizard registrasi)
+ *   onExit()   kembali ke dasbor
  *   navigate() pindah route
  *   params     parameter dari hash, mis. #/play?pin=123456
- *
- * route.props (bila ada) diteruskan lebih dulu sehingga halaman dapat
- * menerima konfigurasi awal, mis. HostView startStage="question".
  */
 export default function AppRouter() {
   const { path, params, navigate } = useHashRouter()
@@ -46,17 +53,23 @@ export default function AppRouter() {
   const Page = route.element
   const Layout = LAYOUTS[route.layout] || DarkLayout
 
+  const needsAuth = route.protected || PROTECTED_GROUPS.has(route.group)
+
+  const halaman = (
+    <Page
+      {...(route.props || {})}
+      params={params}
+      navigate={navigate}
+      onExit={() => navigate('dashboard')}
+    />
+  )
+
   return (
     <>
       <Layout>
         <Suspense fallback={<PageLoader />}>
           <PageTransition routeKey={route.id}>
-            <Page
-              {...(route.props || {})}
-              params={params}
-              navigate={navigate}
-              onExit={() => navigate('dashboard')}
-            />
+            {needsAuth ? <RequireAuth>{halaman}</RequireAuth> : halaman}
           </PageTransition>
         </Suspense>
       </Layout>

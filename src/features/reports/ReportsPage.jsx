@@ -11,35 +11,80 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import IconButton from '../../components/ui/IconButton.jsx'
 import Tabs from '../../components/ui/Tabs.jsx'
 import { CloseIcon, PlayIcon, ReportsIcon, TargetIcon, ClockIcon, TrophyIcon } from '../../components/common/Icons.jsx'
-import {
-  MOCK_REPORT_RANGES,
-  MOCK_SESSIONS,
-  summarizeSessions,
-} from '../../data/mock/reportsMock.js'
+import useAsync from '../../lib/useAsync.js'
+import ErrorState from '../../components/ui/ErrorState.jsx'
+import Skeleton from '../../components/ui/Skeleton.jsx'
+import { listSessionSummaries } from '../../data/api/reports.js'
 
 /**
  * Halaman Laporan: riwayat sesi kuis yang pernah dijalankan.
  *
- * CATATAN SIMULASI
- * ----------------
- * Data berasal dari src/data/mock/reportsMock.js. Penyaring rentang waktu
- * hanya menyaring daftar contoh; pada Phase 6 angka ini datang dari server.
+ * Seluruh angka gabungan dihitung di database lewat get_session_summaries(),
+ * bukan di peramban. Lihat supabase/migrations/0002_laporan.sql.
  */
+
+const RANGES = [
+  { id: '7hari', label: '7 hari terakhir', days: 7 },
+  { id: '30hari', label: '30 hari terakhir', days: 30 },
+  { id: 'semua', label: 'Semua', days: null },
+]
+
+/** Label tahap sesi, dipakai pada kolom keterangan. */
+const STATUS_LABEL = {
+  lobby: 'Lobi',
+  question: 'Berlangsung',
+  result: 'Hasil',
+  leaderboard: 'Peringkat',
+  podium: 'Podium',
+  ended: 'Selesai',
+}
+
+/** Memformat waktu ISO ke bentuk yang mudah dibaca. */
+function formatWaktu(iso) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export default function ReportsPage() {
   const [range, setRange] = useState('7hari')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [detail, setDetail] = useState(null)
 
-  /** Penyaring contoh: memotong daftar sesuai rentang yang dipilih. */
+  const { loading, data, error, reload } = useAsync(() => listSessionSummaries(100), [])
+  const allSessions = data || []
+
+  /** Penyaring rentang waktu, dihitung dari waktu sesi yang sebenarnya. */
   const sessions = useMemo(() => {
-    if (range === '7hari') return MOCK_SESSIONS.slice(0, 4)
-    if (range === '30hari') return MOCK_SESSIONS
-    return MOCK_SESSIONS
-  }, [range])
+    const days = RANGES.find((item) => item.id === range)?.days
+    if (!days) return allSessions
+    const batas = Date.now() - days * 24 * 60 * 60 * 1000
+    return allSessions.filter((session) => new Date(session.playedAt).getTime() >= batas)
+  }, [allSessions, range])
 
-  const summary = useMemo(() => summarizeSessions(sessions), [sessions])
+  const summary = useMemo(() => {
+    if (sessions.length === 0) {
+      return { sessions: 0, participants: 0, averageAccuracy: 0, averageTop: 0 }
+    }
+    return {
+      sessions: sessions.length,
+      participants: sessions.reduce((sum, item) => sum + item.participants, 0),
+      averageAccuracy: Math.round(
+        sessions.reduce((sum, item) => sum + item.accuracy, 0) / sessions.length
+      ),
+      averageTop: Math.round(
+        sessions.reduce((sum, item) => sum + item.topScore, 0) / sessions.length
+      ),
+    }
+  }, [sessions])
 
-  const rangeTabs = MOCK_REPORT_RANGES.map((item) => ({ id: item.id, label: item.label }))
+  const rangeTabs = RANGES.map((item) => ({ id: item.id, label: item.label }))
 
   return (
     <AppLayout
@@ -75,7 +120,7 @@ export default function ReportsPage() {
             tone="blue"
             label="Sesi pada rentang ini"
             value={summary.sessions}
-            hint={`dari ${MOCK_SESSIONS.length} sesi contoh`}
+            hint={`dari ${allSessions.length} sesi tercatat`}
           />
           <StatTile
             icon={TrophyIcon}
@@ -101,7 +146,18 @@ export default function ReportsPage() {
         </section>
 
         {/* ---------------------------------- Daftar ---------------------------------- */}
-        {sessions.length === 0 ? (
+        {error ? (
+          <ErrorState
+            title="Gagal memuat laporan"
+            description={error.message || 'Riwayat sesi tidak dapat diambil.'}
+            onRetry={reload}
+          />
+        ) : loading ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton.Block className="h-[120px] w-full" />
+            <Skeleton.Block className="h-[280px] w-full" />
+          </div>
+        ) : sessions.length === 0 ? (
           <EmptyState
             icon={ReportsIcon}
             title="Belum ada sesi pada rentang ini"
@@ -150,10 +206,12 @@ export default function ReportsPage() {
                           {session.quizTitle}
                         </span>
                         <span className="mt-0.5 block text-xs text-chalk-faint">
-                          {session.mode === 'tugas' ? 'Mode tugas' : 'Mode langsung'}
+                          {STATUS_LABEL[session.status] || 'Selesai'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-chalk-mute">{session.playedAt}</td>
+                      <td className="px-4 py-3 text-sm text-chalk-mute">
+                        {formatWaktu(session.playedAt)}
+                      </td>
                       <td className="px-4 py-3 font-mono text-sm text-chalk">
                         {session.participants}
                       </td>
@@ -198,12 +256,14 @@ export default function ReportsPage() {
                     <h3 className="min-w-0 font-display text-base font-bold text-chalk">
                       {session.quizTitle}
                     </h3>
-                    <Badge tone={session.mode === 'tugas' ? 'violet' : 'cyan'} size="sm">
-                      {session.mode === 'tugas' ? 'Tugas' : 'Langsung'}
+                    <Badge tone={session.status === 'ended' ? 'cyan' : 'violet'} size="sm">
+                      {STATUS_LABEL[session.status] || 'Selesai'}
                     </Badge>
                   </div>
 
-                  <p className="text-xs font-semibold text-chalk-faint">{session.playedAt}</p>
+                  <p className="text-xs font-semibold text-chalk-faint">
+                    {formatWaktu(session.playedAt)}
+                  </p>
 
                   <div className="grid grid-cols-3 gap-2 border-t border-hairline pt-3 text-center">
                     <div>

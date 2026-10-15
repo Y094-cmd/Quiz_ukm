@@ -12,27 +12,31 @@ import CharacterPicker from '../../components/game/CharacterPicker.jsx'
 import PinInput from '../../components/game/PinInput.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import { CheckCircleIcon, CloseIcon, TrophyIcon } from '../../components/common/Icons.jsx'
-import { MOCK_QUESTIONS, MOCK_SESSION } from '../../data/mock/gameMock.js'
 import { CHARACTERS, findCharacter, pickRandomCharacter } from '../../data/mock/charactersMock.js'
+import { signInAnonymously } from '../../lib/auth.js'
+import useGameChannel from '../../lib/useGameChannel.js'
+import {
+  joinGameSession,
+  submitAnswer,
+  getCurrentQuestion,
+  getMyPlayer,
+  getMyAnswers,
+  getSessionLeaderboard,
+} from '../../data/api/game.js'
 import { RULES, validate } from '../../lib/validators.js'
 import toast from '../../components/ui/toast.js'
 
 /**
  * Player View — antarmuka peserta.
  *
- * Halaman ini SENGAJA tampil berbeda dari area kerja pengajar: tanpa sidebar,
- * tanpa bilah atas aplikasi. Bentuknya menyerupai halaman bergabung tersendiri
- * (seperti kahoot.it), karena peserta hanya perlu tiga hal: PIN, nama, karakter.
+ * SELURUHNYA DATA SUNGGUHAN:
+ *   - Peserta masuk ANONIM lewat Supabase Auth (tanpa akun, tetap punya identitas)
+ *   - PIN dan nama divalidasi SERVER lewat join_game_session()
+ *   - Soal diambil lewat get_current_question() — TANPA jawaban benar
+ *   - Jawaban dikirim lewat submit_answer(); SKOR DITENTUKAN SERVER
+ *   - Tahap permainan diikuti lewat langganan Realtime
  *
- * Alur: PIN -> nama -> menghubungkan -> menunggu -> soal -> umpan balik -> selesai
- *
- * CATATAN SIMULASI
- * ----------------
- * Validasi PIN, penilaian, dan perpindahan soal masih berjalan lokal. Pada
- * Phase 7 seluruh keputusan ini diambil server: validasi PIN, batas waktu,
- * penolakan jawaban ganda, dan perhitungan skor.
- *
- * Status koneksi memakai event online/offline peramban yang sesungguhnya.
+ * Perpindahan tahap TIDAK lagi memakai pewaktu lokal. Peserta menunggu host.
  */
 
 const STAGE = {
@@ -40,32 +44,10 @@ const STAGE = {
   nickname: 'nickname',
   connecting: 'connecting',
   lobby: 'lobby',
-  ready: 'ready',
+  waiting: 'waiting',
   question: 'question',
   feedback: 'feedback',
   finished: 'finished',
-}
-
-/** Jeda sebelum pilihan jawaban muncul, sesuai permintaan. */
-const READY_SECONDS = 5
-
-/**
- * Poin jawaban benar.
- *
- * Sesuai kesepakatan: yang menjawab paling cepat mendapat poin penuh; makin
- * lambat makin sedikit, dengan batas bawah SETENGAH poin maksimum. Jawaban
- * salah selalu 0.
- *
- *   tepat waktu (0 detik terpakai) -> 1000
- *   mepet batas waktu              -> 500
- */
-const MAX_POINTS = 1000
-const MIN_POINTS = 500
-
-function scoreFor(remaining, total) {
-  const safeTotal = total > 0 ? total : 1
-  const used = Math.min(1, Math.max(0, (safeTotal - remaining) / safeTotal))
-  return Math.round(MAX_POINTS - (MAX_POINTS - MIN_POINTS) * used)
 }
 
 export default function PlayerView({ params = {} }) {
@@ -75,179 +57,259 @@ export default function PlayerView({ params = {} }) {
   const [characterId, setCharacterId] = useState(null)
   const [takenCharacters, setTakenCharacters] = useState([])
   const [errors, setErrors] = useState({})
-  const [questionIndex, setQuestionIndex] = useState(0)
-  const [remaining, setRemaining] = useState(0)
-  const [readyLeft, setReadyLeft] = useState(READY_SECONDS)
+  const [busy, setBusy] = useState(false)
+
+  const [sessionId, setSessionId] = useState(null)
+  const [playerId, setPlayerId] = useState(null)
+  const [quizTitle, setQuizTitle] = useState('')
+  const [sessionStatus, setSessionStatus] = useState('lobby')
+
+  const [question, setQuestion] = useState(null)
   const [selected, setSelected] = useState(null)
+  const [textAnswer, setTextAnswer] = useState('')
   const [lastResult, setLastResult] = useState(null)
   const [score, setScore] = useState(0)
-  const [correctCount, setCorrectCount] = useState(0)
+  const [answers, setAnswers] = useState([])
+  const [leaderboard, setLeaderboard] = useState([])
+  const [remaining, setRemaining] = useState(0)
   const [online, setOnline] = useState(true)
 
-  const question = MOCK_QUESTIONS[questionIndex]
-  const totalQuestions = MOCK_QUESTIONS.length
   const character = useMemo(() => findCharacter(characterId), [characterId])
 
-  /* --------------------------- Status koneksi nyata --------------------------- */
+  /* ------------------------ Identitas anonim + koneksi ------------------------ */
+  useEffect(() => {
+    signInAnonymously().catch((issue) => {
+      toast.error('Gagal menyiapkan sesi', issue.message)
+    })
+  }, [])
+
   useEffect(() => {
     setOnline(navigator.onLine)
-
-    const goOnline = () => setOnline(true)
-    const goOffline = () => setOnline(false)
-
-    window.addEventListener('online', goOnline)
-    window.addEventListener('offline', goOffline)
+    const up = () => setOnline(true)
+    const down = () => setOnline(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
     return () => {
-      window.removeEventListener('online', goOnline)
-      window.removeEventListener('offline', goOffline)
+      window.removeEventListener('online', up)
+      window.removeEventListener('offline', down)
     }
   }, [])
 
-  /* ------------------------ Menghubungkan ke sesi host ------------------------ */
-  useEffect(() => {
-    if (stage !== STAGE.connecting) return undefined
-    const timer = setTimeout(() => setStage(STAGE.lobby), 2200)
-    return () => clearTimeout(timer)
-  }, [stage])
+  /* --------------------------- Langganan Realtime --------------------------- */
+  useGameChannel(sessionId, {
+    presenceKey: playerId || undefined,
+    onSessionChange: (row) => {
+      setSessionStatus(row.status)
+    },
+  })
 
-  /* ------------------------ Hitung mundur sebelum soal ------------------------ */
+  /* ------------------ Bereaksi saat host memindahkan tahap ------------------ */
   useEffect(() => {
-    if (stage !== STAGE.ready) return undefined
+    if (!sessionId) return undefined
 
-    setReadyLeft(READY_SECONDS)
-    const timer = setInterval(() => {
-      setReadyLeft((value) => {
-        if (value <= 1) {
-          clearInterval(timer)
+    if (sessionStatus === 'question') {
+      setSelected(null)
+      setTextAnswer('')
+      setLastResult(null)
+
+      getCurrentQuestion(sessionId)
+        .then((soal) => {
+          if (!soal) return
+          setQuestion(soal)
+          setRemaining(soal.time)
           setStage(STAGE.question)
-          return 0
-        }
-        return value - 1
-      })
-    }, 1000)
+        })
+        .catch((issue) => toast.error('Gagal memuat soal', issue.message))
 
-    return () => clearInterval(timer)
-  }, [stage])
+      return undefined
+    }
 
-  /* ------------------------------ Hitung mundur ------------------------------ */
+    if (sessionStatus === 'result' || sessionStatus === 'leaderboard') {
+      if (question) {
+        getMyAnswers(sessionId).then(setAnswers).catch(() => {})
+      }
+      setStage(STAGE.feedback)
+      return undefined
+    }
+
+    if (sessionStatus === 'podium' || sessionStatus === 'ended') {
+      getSessionLeaderboard(sessionId).then(setLeaderboard).catch(() => {})
+      getMyPlayer(sessionId)
+        .then((me) => {
+          if (me) setScore(me.score)
+        })
+        .catch(() => {})
+      setStage(STAGE.finished)
+      return undefined
+    }
+
+    if (sessionStatus === 'lobby' && stage !== STAGE.connecting) {
+      setStage(STAGE.lobby)
+    }
+
+    return undefined
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionStatus, sessionId])
+
+  /* ------------------------- Hitung mundur dari server ------------------------- */
   useEffect(() => {
-    if (stage !== STAGE.question) return undefined
-    setRemaining(question.time)
+    if (stage !== STAGE.question || !question) return undefined
 
-    const timer = setInterval(() => {
-      setRemaining((value) => {
-        if (value <= 1) {
-          clearInterval(timer)
-          setLastResult({ correct: false, earned: 0, timeout: true })
-          setStage(STAGE.feedback)
-          return 0
-        }
-        return value - 1
-      })
-    }, 1000)
+    /*
+     * Waktu dihitung dari question_started_at yang DICATAT SERVER, bukan dari
+     * saat soal diterima peramban. Peserta yang menyambung terlambat tidak
+     * mendapat waktu lebih banyak.
+     */
+    const mulai = question.startedAt ? new Date(question.startedAt).getTime() : Date.now()
 
+    const tick = () => {
+      const lewat = Math.floor((Date.now() - mulai) / 1000)
+      const sisa = Math.max(0, question.time - lewat)
+      setRemaining(sisa)
+
+      if (sisa <= 0 && selected === null) {
+        setLastResult({ correct: false, points: 0, timeout: true })
+        setStage(STAGE.feedback)
+      }
+    }
+
+    tick()
+    const timer = setInterval(tick, 500)
     return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, question])
 
   /* --------------------------------- Aksi --------------------------------- */
 
-  const submitPin = () => {
-    /*
-     * Pemeriksaan keberadaan PIN masih memakai daftar sesi simulasi: hanya PIN
-     * contoh yang dianggap aktif. Setelah backend ada, pemeriksaan ini menjadi
-     * permintaan ke server.
-     */
-    const message =
-      validate(pin, [[RULES.digits, 6, 'Game PIN harus 6 angka.']]) ||
-      (pin === MOCK_SESSION.pin
-        ? null
-        : `PIN ${pin} tidak ditemukan atau sesi sudah berakhir. Untuk demo, gunakan PIN ${MOCK_SESSION.pin}.`)
-
-    if (message) {
-      setErrors({ pin: message })
-      toast.error('Tidak bisa bergabung', 'Periksa kembali Game PIN Anda.')
+  const kirimPin = () => {
+    const pesan = validate(pin, [[RULES.digits, 6, 'Game PIN harus 6 angka.']])
+    if (pesan) {
+      setErrors({ pin: pesan })
       return
     }
-
     setErrors({})
     setStage(STAGE.nickname)
   }
 
-  const submitNickname = () => {
-    const message =
-      validate(nickname, [
-        [RULES.required, 'Nama tidak boleh kosong.'],
-        [RULES.minLength, 2, 'Nama minimal 2 karakter.'],
-        [RULES.maxLength, 20, 'Nama maksimal 20 karakter.'],
-      ]) || null
+  const gabung = async () => {
+    const pesan = validate(nickname, [
+      [RULES.required, 'Nama tidak boleh kosong.'],
+      [RULES.minLength, 2, 'Nama minimal 2 karakter.'],
+      [RULES.maxLength, 20, 'Nama maksimal 20 karakter.'],
+    ])
 
-    if (message) {
-      setErrors({ nickname: message })
-      toast.error('Nama belum sesuai', message)
+    if (pesan) {
+      setErrors({ nickname: pesan })
       return
     }
 
-    // Karakter diberikan secara acak saat peserta bergabung.
-    const random = pickRandomCharacter(takenCharacters)
-    setCharacterId(random.id)
-    setTakenCharacters((current) => [...current, random.id])
-    setErrors({})
-    setStage(STAGE.connecting)
+    setBusy(true)
+    try {
+      // Identitas anonim dipastikan ada sebelum bergabung.
+      await signInAnonymously()
+
+      const hasil = await joinGameSession(pin, nickname.trim())
+
+      const acak = pickRandomCharacter(takenCharacters)
+      setCharacterId(acak.id)
+      setTakenCharacters((current) => [...current, acak.id])
+
+      setSessionId(hasil.sessionId)
+      setPlayerId(hasil.playerId)
+      setQuizTitle(hasil.quizTitle)
+      setSessionStatus('lobby')
+      setErrors({})
+      setStage(STAGE.connecting)
+    } catch (issue) {
+      setErrors({ nickname: issue.message })
+      toast.error('Gagal bergabung', issue.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const submitAnswer = useCallback(
-    (index) => {
-      if (stage !== STAGE.question || selected !== null) return
+  const jawab = useCallback(
+    async (index) => {
+      if (stage !== STAGE.question || selected !== null || !question) return
 
+      const opsi = question.options[index]
       setSelected(index)
-      const isCorrect = question.answers[index].correct
-      const earned = isCorrect ? scoreFor(remaining, question.time) : 0
 
-      if (isCorrect) {
-        setScore((value) => value + earned)
-        setCorrectCount((value) => value + 1)
+      try {
+        // Skor ditentukan server; hasil di bawah ini berasal dari database.
+        const hasil = await submitAnswer({
+          sessionId,
+          questionId: question.id,
+          optionId: opsi?.id || null,
+        })
+
+        setLastResult({
+          correct: hasil.correct,
+          points: hasil.points,
+          timeout: false,
+        })
+
+        if (hasil.correct) setScore((value) => value + hasil.points)
+      } catch (issue) {
+        toast.error('Jawaban gagal terkirim', issue.message)
+        setLastResult({ correct: false, points: 0, timeout: true })
       }
-
-      setLastResult({ correct: isCorrect, earned, timeout: false })
-      setTimeout(() => setStage(STAGE.feedback), 420)
     },
-    [stage, selected, question, remaining]
+    [stage, selected, question, sessionId]
   )
 
-  const nextQuestion = () => {
-    if (questionIndex + 1 >= totalQuestions) {
-      setStage(STAGE.finished)
-      return
-    }
-    setQuestionIndex((value) => value + 1)
-    setSelected(null)
-    setLastResult(null)
-    setStage(STAGE.ready)
-  }
+  /** Mengirim jawaban isian singkat. */
+  const jawabIsian = useCallback(async () => {
+    if (stage !== STAGE.question || selected !== null || !question) return
 
-  const restart = () => {
+    setSelected('terkirim')
+
+    try {
+      const hasil = await submitAnswer({
+        sessionId,
+        questionId: question.id,
+        textAnswer: textAnswer.trim(),
+      })
+
+      setLastResult({ correct: hasil.correct, points: hasil.points, timeout: false })
+      if (hasil.correct) setScore((value) => value + hasil.points)
+    } catch (issue) {
+      toast.error('Jawaban gagal terkirim', issue.message)
+      setLastResult({ correct: false, points: 0, timeout: true })
+    }
+  }, [stage, selected, question, sessionId, textAnswer])
+
+  const mainLagi = () => {
     setStage(STAGE.join)
-    setQuestionIndex(0)
+    setSessionId(null)
+    setPlayerId(null)
+    setQuestion(null)
     setSelected(null)
+    setTextAnswer('')
     setLastResult(null)
     setScore(0)
-    setCorrectCount(0)
+    setAnswers([])
+    setLeaderboard([])
     setNickname('')
     setCharacterId(null)
     setPin('')
+    setSessionStatus('lobby')
   }
 
   const showBrand = stage === STAGE.join || stage === STAGE.nickname || stage === STAGE.connecting
+  const benar = answers.filter((item) => item.correct).length
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-canvas text-chalk">
       <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
 
-      {/* ------------------------ Bilah status peserta ------------------------ */}
       {!showBrand ? (
         <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-canvas/85 px-gutter backdrop-blur-md">
           <span className="text-pin text-xs text-accent-cyan">{pin}</span>
+          <span className="hidden truncate text-xs font-bold text-chalk-faint sm:block">
+            {quizTitle}
+          </span>
 
           <span className="ml-auto flex items-center gap-2">
             <Badge tone={online ? 'success' : 'danger'} size="sm" dot>
@@ -296,11 +358,11 @@ export default function PlayerView({ params = {} }) {
                 </p>
               ) : (
                 <p className="text-center text-xs font-semibold text-chalk-faint">
-                  Untuk demo, gunakan PIN {MOCK_SESSION.pin}
+                  PIN ada di layar host
                 </p>
               )}
 
-              <Button variant="brand" size="lg" full onClick={submitPin}>
+              <Button variant="brand" size="lg" full onClick={kirimPin}>
                 Gabung
               </Button>
             </Card>
@@ -331,15 +393,15 @@ export default function PlayerView({ params = {} }) {
                   if (errors.nickname) setErrors({})
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') submitNickname()
+                  if (event.key === 'Enter') gabung()
                 }}
                 error={errors.nickname}
                 hint="Nama ini akan tampil di layar host."
                 required
               />
 
-              <Button variant="brand" size="lg" full onClick={submitNickname}>
-                Lanjut
+              <Button variant="brand" size="lg" full loading={busy} onClick={gabung}>
+                {busy ? 'Menghubungkan' : 'Lanjut'}
               </Button>
             </Card>
 
@@ -382,39 +444,13 @@ export default function PlayerView({ params = {} }) {
           </div>
         ) : null}
 
-        {/* ========================= 5. Hitung mundur soal ========================= */}
-        {stage === STAGE.ready ? (
-          <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-8 text-center">
-            <div className="flex flex-col items-center gap-3">
-              <Badge tone="violet" size="sm">
-                Soal {question.index} dari {totalQuestions}
-              </Badge>
-              <p className="font-display text-xl font-bold text-chalk">Bersiap...</p>
-            </div>
-
-            <p className="font-mono text-7xl font-bold leading-none text-accent-cyan">
-              {readyLeft}
-            </p>
-
-            {/* Garis hitung mundur */}
-            <div className="h-1.5 w-full overflow-hidden rounded-pill bg-surface-soft">
-              <div
-                className="h-full rounded-pill bg-brand-sweep transition-[width] duration-1000 ease-linear"
-                style={{ width: (readyLeft / READY_SECONDS) * 100 + '%' }}
-              />
-            </div>
-
-            <p className="text-sm text-chalk-mute">Pilihan jawaban akan muncul sebentar lagi.</p>
-          </div>
-        ) : null}
-
-        {/* =============================== 6. Soal =============================== */}
-        {stage === STAGE.question ? (
+        {/* =============================== 5. Soal =============================== */}
+        {stage === STAGE.question && question ? (
           <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-5">
             <div className="flex items-center gap-4">
               <div className="min-w-0 flex-1">
                 <Badge tone="blue" size="sm">
-                  Soal {question.index} dari {totalQuestions}
+                  Soal {question.index + 1} dari {question.total}
                 </Badge>
                 <p className="mt-2 font-display text-lg font-bold leading-snug text-chalk">
                   {question.text}
@@ -424,19 +460,56 @@ export default function PlayerView({ params = {} }) {
               <TimerRing remaining={remaining} total={question.time} size={84} />
             </div>
 
-            <div className="grid flex-1 content-start gap-3">
-              {question.answers.map((answer, index) => (
-                <AnswerTile
-                  key={index}
-                  slot={index}
-                  label={answer.text}
-                  variant="button"
-                  state={selected === index ? 'selected' : selected !== null ? 'dimmed' : 'idle'}
+            {question.media ? (
+              <img
+                src={question.media}
+                alt=""
+                className="max-h-48 rounded-panel border border-hairline object-contain"
+              />
+            ) : null}
+
+            {question.type === 'isian' ? (
+              <div className="flex flex-col gap-3">
+                <Input
+                  id="player-isian"
+                  label="Jawaban Anda"
+                  placeholder="Ketik jawaban lalu kirim"
+                  value={textAnswer}
+                  onChange={(event) => setTextAnswer(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && textAnswer.trim() && selected === null) {
+                      jawabIsian()
+                    }
+                  }}
                   disabled={selected !== null}
-                  onClick={() => submitAnswer(index)}
+                  hint="Pencocokan mengabaikan huruf besar/kecil."
                 />
-              ))}
-            </div>
+                <Button
+                  variant="brand"
+                  full
+                  disabled={!textAnswer.trim() || selected !== null}
+                  onClick={jawabIsian}
+                >
+                  Kirim jawaban
+                </Button>
+              </div>
+            ) : (
+              <div className="grid flex-1 content-start gap-3">
+                {question.options.map((option, index) => (
+                  <AnswerTile
+                    key={option.id}
+                    slot={index}
+                    label={option.text}
+                    variant="button"
+                    state={
+                      selected === index ? 'selected' : selected !== null ? 'dimmed' : 'idle'
+                    }
+                    disabled={selected !== null}
+                    onClick={() => jawab(index)}
+                  />
+                ))}
+              </div>
+            )}
 
             <p className="text-center text-xs font-semibold text-chalk-faint">
               Pilih satu jawaban. Jawaban tidak dapat diubah.
@@ -444,7 +517,7 @@ export default function PlayerView({ params = {} }) {
           </div>
         ) : null}
 
-        {/* ============================ 7. Umpan balik ============================ */}
+        {/* ============================ 6. Umpan balik ============================ */}
         {stage === STAGE.feedback && lastResult ? (
           <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6">
             <div
@@ -483,8 +556,8 @@ export default function PlayerView({ params = {} }) {
 
               <p className="text-sm text-chalk-mute">
                 {lastResult.correct
-                  ? `Kamu mendapat ${lastResult.earned} poin.`
-                  : `Jawaban benar: ${question.answers.find((item) => item.correct)?.text}`}
+                  ? `Kamu mendapat ${lastResult.points} poin.`
+                  : 'Menunggu host melanjutkan.'}
               </p>
             </div>
 
@@ -497,25 +570,23 @@ export default function PlayerView({ params = {} }) {
               </Card>
               <Card padding="md" className="flex flex-col items-center gap-1">
                 <span className="text-xs font-bold text-chalk-faint">Benar</span>
-                <span className="font-mono text-lg font-bold text-success">
-                  {correctCount}/{totalQuestions}
-                </span>
+                <span className="font-mono text-lg font-bold text-success">{benar}</span>
               </Card>
               <Card padding="md" className="flex flex-col items-center gap-1">
                 <span className="text-xs font-bold text-chalk-faint">Soal</span>
                 <span className="font-mono text-lg font-bold text-chalk">
-                  {questionIndex + 1}/{totalQuestions}
+                  {question ? question.index + 1 : 0}
                 </span>
               </Card>
             </div>
 
-            <Button variant="primary" size="lg" full onClick={nextQuestion}>
-              {questionIndex + 1 >= totalQuestions ? 'Lihat hasil akhir' : 'Soal berikutnya'}
-            </Button>
+            <p className="text-center text-sm text-chalk-mute">
+              Lihat layar utama. Soal berikutnya muncul otomatis.
+            </p>
           </div>
         ) : null}
 
-        {/* ============================== 8. Selesai ============================== */}
+        {/* ============================== 7. Selesai ============================== */}
         {stage === STAGE.finished ? (
           <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 text-center">
             <span className="grid h-20 w-20 place-items-center rounded-full border border-warning/40 bg-warning/12">
@@ -524,9 +595,7 @@ export default function PlayerView({ params = {} }) {
 
             <div className="flex flex-col gap-2">
               <h1 className="font-display text-2xl font-bold text-chalk">Sesi selesai!</h1>
-              <p className="text-sm text-chalk-mute">
-                Kerja bagus, {nickname.trim()}. Lihat layar utama untuk podium akhir.
-              </p>
+              <p className="text-sm text-chalk-mute">Kerja bagus, {nickname.trim()}.</p>
             </div>
 
             <Card padding="lg" className="w-full">
@@ -539,36 +608,44 @@ export default function PlayerView({ params = {} }) {
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-xs font-bold text-chalk-faint">Jawaban benar</span>
-                  <span className="font-mono text-2xl font-bold text-success">
-                    {correctCount}/{totalQuestions}
-                  </span>
+                  <span className="font-mono text-2xl font-bold text-success">{benar}</span>
                 </div>
               </div>
             </Card>
 
-            <div className="flex w-full flex-col gap-2">
-              <Button
-                variant="secondary"
-                full
-                onClick={() => {
-                  window.location.hash = '/podium'
-                }}
-              >
-                Lihat podium
-              </Button>
-              <Button variant="ghost" full onClick={restart}>
-                Main lagi
-              </Button>
-            </div>
+            {leaderboard.length > 0 ? (
+              <Card padding="lg" className="w-full text-left">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-chalk-faint">
+                  Peringkat akhir
+                </p>
+                <ol className="flex flex-col gap-2">
+                  {leaderboard.slice(0, 5).map((item) => (
+                    <li key={item.id} className="flex items-center gap-3 text-sm">
+                      <span className="grid h-6 w-6 place-items-center rounded-md bg-surface-soft font-mono text-xs font-bold text-chalk-mute">
+                        {item.rank}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-bold text-chalk">
+                        {item.name}
+                      </span>
+                      <span className="font-mono text-chalk-mute">
+                        {item.score.toLocaleString('id-ID')}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </Card>
+            ) : null}
+
+            <Button variant="secondary" full onClick={mainLagi}>
+              Main lagi
+            </Button>
           </div>
         ) : null}
       </main>
 
-      {/* Catatan simulasi */}
       <footer className="relative z-10 border-t border-hairline px-gutter py-3 text-center">
         <p className="text-[11px] font-semibold text-chalk-faint">
-          PIN contoh: {MOCK_SESSION.pin} · {CHARACTERS.length} karakter · penilaian masih simulasi
-          lokal
+          {CHARACTERS.length} karakter · skor dihitung server
         </p>
       </footer>
     </div>

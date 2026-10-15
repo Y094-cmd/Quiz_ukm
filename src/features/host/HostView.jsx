@@ -5,10 +5,12 @@ import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
 import IconButton from '../../components/ui/IconButton.jsx'
+import Spinner from '../../components/ui/Spinner.jsx'
+import ErrorState from '../../components/ui/ErrorState.jsx'
+import EmptyState from '../../components/ui/EmptyState.jsx'
 import AnswerTile from '../../components/game/AnswerTile.jsx'
 import AnswerChart from '../../components/game/AnswerChart.jsx'
 import LeaderboardList from '../../components/game/LeaderboardList.jsx'
-import PlayerBadge from '../../components/game/PlayerBadge.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
@@ -16,25 +18,32 @@ import {
   ArrowRightIcon,
   CloseIcon,
   GroupsIcon,
+  LibraryIcon,
   PlayIcon,
   TrophyIcon,
 } from '../../components/common/Icons.jsx'
+import useAsync from '../../lib/useAsync.js'
+import useGameChannel from '../../lib/useGameChannel.js'
+import { listMyQuizzes, getQuizWithQuestions } from '../../data/api/quizzes.js'
 import {
-  MOCK_PLAYERS,
-  MOCK_QUESTIONS,
-  MOCK_SESSION,
-  buildAnswerDistribution,
-} from '../../data/mock/gameMock.js'
+  createGameSession,
+  advanceSession,
+  getLeaderboard,
+  getAnswerDistribution,
+  listPlayers,
+} from '../../data/api/game.js'
+import toast from '../../components/ui/toast.js'
 
 /**
- * Host View: layar utama yang ditampilkan di depan kelas.
+ * Host View — layar utama yang ditampilkan di depan kelas.
  *
- * Tahapan berjalan: lobi -> pertanyaan -> hasil -> peringkat -> podium.
+ * SELURUHNYA DATA SUNGGUHAN. Tidak ada lagi simulasi:
+ *   - PIN dibuat server dan dijamin unik
+ *   - Peserta yang muncul adalah orang yang benar-benar bergabung
+ *   - Jumlah jawaban masuk berasal dari langganan Realtime
+ *   - Waktu jawaban dicatat server, bukan oleh peramban
  *
- * CATATAN SIMULASI
- * ----------------
- * Peserta yang bergabung dan jawaban yang masuk masih disimulasikan dengan
- * pewaktu lokal. Belum ada koneksi real-time; itu dikerjakan pada Phase 7.
+ * Tahapan: lobi -> soal -> hasil -> peringkat -> podium
  */
 
 const STAGES = [
@@ -48,38 +57,65 @@ const STAGES = [
 /** Jeda sebelum pilihan jawaban muncul di layar host. */
 const READY_SECONDS = 5
 
-export default function HostView({ params = {}, startStage = 'lobby' }) {
-  const startIndex = Math.max(
-    0,
-    STAGES.findIndex((stage) => stage.id === (params.stage || startStage))
-  )
-
-  const [stageIndex, setStageIndex] = useState(startIndex)
+export default function HostView() {
+  const [sessionId, setSessionId] = useState(null)
+  const [pin, setPin] = useState(null)
+  const [quizTitle, setQuizTitle] = useState('')
+  const [questions, setQuestions] = useState([])
+  const [stageIndex, setStageIndex] = useState(0)
   const [questionIndex, setQuestionIndex] = useState(0)
-  const [joined, setJoined] = useState(0)
-  const [remaining, setRemaining] = useState(0)
-  const [revealed, setRevealed] = useState(false)
+  const [players, setPlayers] = useState([])
   const [answersIn, setAnswersIn] = useState(0)
+  const [distribution, setDistribution] = useState([])
+  const [leaderboard, setLeaderboard] = useState([])
   const [optionsVisible, setOptionsVisible] = useState(false)
   const [readyLeft, setReadyLeft] = useState(READY_SECONDS)
+  const [remaining, setRemaining] = useState(0)
+  const [revealed, setRevealed] = useState(false)
 
   const stage = STAGES[stageIndex].id
-  const question = MOCK_QUESTIONS[questionIndex]
-  const distribution = useMemo(() => buildAnswerDistribution(question), [question])
-  const totalResponses = distribution.reduce((sum, item) => sum + item.count, 0)
+  const question = questions[questionIndex]
 
-  /* ------------------------- Peserta bergabung di lobi ------------------------ */
+  /* ---------------------- Menyiapkan kuis dan sesi host ---------------------- */
+  const { loading, error, reload } = useAsync(async () => {
+    const daftar = await listMyQuizzes()
+    const kuis = daftar[0]
+
+    if (!kuis) return { kosong: true }
+
+    const lengkap = await getQuizWithQuestions(kuis.id)
+    if (lengkap.questions.length === 0) return { kosong: true }
+
+    const sesi = await createGameSession(kuis.id)
+
+    setQuestions(lengkap.questions)
+    setQuizTitle(lengkap.title)
+    setSessionId(sesi.sessionId)
+    setPin(sesi.pin)
+
+    return { kosong: false }
+  }, [])
+
+  /* --------------------------- Langganan Realtime --------------------------- */
+  const { connected, presenceCount } = useGameChannel(sessionId, {
+    onPlayerJoined: () => {
+      listPlayers(sessionId).then(setPlayers).catch(() => {})
+    },
+    onAnswer: () => {
+      setAnswersIn((value) => value + 1)
+    },
+  })
+
+  // Daftar peserta awal; disegarkan lagi setiap ada yang bergabung.
   useEffect(() => {
-    if (stage !== 'lobby') return undefined
-    if (joined >= MOCK_PLAYERS.length) return undefined
-    const timer = setTimeout(() => setJoined((value) => value + 1), 420)
-    return () => clearTimeout(timer)
-  }, [stage, joined])
+    if (!sessionId) return undefined
+    listPlayers(sessionId).then(setPlayers).catch(() => {})
+    return undefined
+  }, [sessionId])
 
   /* ------------- Jeda 5 detik sebelum pilihan jawaban ditampilkan ------------- */
   useEffect(() => {
     setOptionsVisible(false)
-
     if (stage !== 'question') return undefined
 
     setReadyLeft(READY_SECONDS)
@@ -97,12 +133,13 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
     return () => clearInterval(timer)
   }, [stage, questionIndex])
 
-  /* --------------------------- Hitung mundur soal ---------------------------- */
+  /* --------------------------- Hitung mundur soal --------------------------- */
   useEffect(() => {
-    // Waktu soal baru berjalan setelah pilihan jawaban tampil.
-    if (stage !== 'question' || !optionsVisible) return undefined
+    if (stage !== 'question' || !optionsVisible || !question) return undefined
+
     setRemaining(question.time)
     setRevealed(false)
+    setAnswersIn(0)
 
     const timer = setInterval(() => {
       setRemaining((value) => {
@@ -118,90 +155,145 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
     return () => clearInterval(timer)
   }, [stage, question, optionsVisible])
 
-  /*
-   * Jawaban masuk satu per satu selama soal berjalan.
-   * SIMULASI: pada Phase 7 angka ini datang dari langganan Realtime Supabase
-   * (tabel game_answers), bukan dari pewaktu lokal.
-   */
-  useEffect(() => {
-    if (stage !== 'question' || !optionsVisible) {
-      setAnswersIn(0)
-      return undefined
+  /* ------------------------------ Pindah tahap ------------------------------ */
+
+  const pindahTahap = useCallback(
+    async (status, index = null) => {
+      const target = STAGES.findIndex((item) => item.id === status)
+      if (target < 0) return
+
+      try {
+        await advanceSession(sessionId, status, index)
+      } catch (issue) {
+        toast.error('Gagal memindahkan tahap', issue.message)
+        return
+      }
+
+      setStageIndex(target)
+    },
+    [sessionId]
+  )
+
+  const mulaiPermainan = () => pindahTahap('question', 0)
+
+  const tampilkanHasil = async () => {
+    if (question) {
+      try {
+        setDistribution(await getAnswerDistribution(sessionId, question.id))
+      } catch {
+        setDistribution([])
+      }
+    }
+    await pindahTahap('result', questionIndex)
+  }
+
+  const tampilkanPeringkat = async () => {
+    try {
+      setLeaderboard(await getLeaderboard(sessionId))
+    } catch {
+      setLeaderboard([])
+    }
+    await pindahTahap('leaderboard', questionIndex)
+  }
+
+  const soalBerikutnya = async () => {
+    const next = questionIndex + 1
+
+    if (next >= questions.length) {
+      try {
+        setLeaderboard(await getLeaderboard(sessionId))
+      } catch {
+        setLeaderboard([])
+      }
+      await pindahTahap('podium', questionIndex)
+      return
     }
 
-    const target = distribution.reduce((sum, item) => sum + item.count, 0)
-    const timer = setInterval(() => {
-      setAnswersIn((value) => (value >= target ? value : value + 1))
-    }, 420)
-
-    return () => clearInterval(timer)
-  }, [stage, distribution, optionsVisible])
-
-  /* --------------------------------- Perintah --------------------------------- */
-
-  const next = useCallback(() => {
-    setStageIndex((index) => {
-      const nextIndex = index + 1
-      if (nextIndex >= STAGES.length) {
-        // Selesai: kembali ke lobi untuk sesi berikutnya.
-        setQuestionIndex(0)
-        setJoined(0)
-        return 0
-      }
-      return nextIndex
-    })
-  }, [])
-
-  const advanceQuestion = () => {
-    setQuestionIndex((index) => (index + 1) % MOCK_QUESTIONS.length)
+    setQuestionIndex(next)
+    setRevealed(false)
+    setDistribution([])
+    await pindahTahap('question', next)
   }
 
-  const goLive = () => {
-    setStageIndex(1)
-  }
+  const totalResponses = useMemo(
+    () => distribution.reduce((sum, item) => sum + item.count, 0),
+    [distribution]
+  )
 
   /* --------------------------------- Tampilan --------------------------------- */
 
-  const pinPanel = (
-    <Card padding="lg" className="flex w-full max-w-3xl flex-col gap-5 sm:flex-row sm:items-center">
-      <div className="flex flex-1 flex-col gap-1">
-        <p className="text-sm font-bold text-chalk-mute">
-          Buka <span className="text-chalk">{MOCK_SESSION.joinUrl}</span> lalu masukkan PIN
-        </p>
-        <p className="text-pin mt-1 text-4xl text-accent-cyan sm:text-6xl">{MOCK_SESSION.pin}</p>
-        <p className="text-xs text-chalk-faint">Tidak perlu memasang aplikasi</p>
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas">
+        <Spinner size="lg" label="Menyiapkan sesi" />
       </div>
+    )
+  }
 
-      <div className="flex shrink-0 items-center gap-3 sm:flex-col">
-        <Badge tone="cyan" dot>
-          {joined} peserta
-        </Badge>
-        <span className="text-xs font-semibold text-chalk-faint">{MOCK_SESSION.quizTitle}</span>
+  if (error) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
+        <ErrorState
+          title="Gagal menyiapkan sesi"
+          description={error.message}
+          onRetry={reload}
+          className="max-w-lg"
+        />
       </div>
-    </Card>
-  )
+    )
+  }
+
+  if (!sessionId) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
+        <EmptyState
+          icon={LibraryIcon}
+          title="Belum ada kuis yang bisa dimainkan"
+          description="Buat kuis dan tambahkan minimal satu pertanyaan di Studio Kuis, lalu kembali ke sini."
+          action={
+            <Button
+              variant="brand"
+              onClick={() => {
+                window.location.hash = '/studio'
+              }}
+            >
+              Buka Studio Kuis
+            </Button>
+          }
+          className="max-w-lg"
+        />
+      </div>
+    )
+  }
 
   const topbar = (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-elevated px-4">
       <BrandLogo height={24} />
 
-      <span className="hidden text-xs font-bold text-chalk-faint sm:block">
-        {MOCK_SESSION.quizTitle}
-      </span>
+      <span className="hidden text-xs font-bold text-chalk-faint sm:block">{quizTitle}</span>
 
       <span className="ml-auto flex items-center gap-3">
-        <span className="text-pin text-sm text-accent-cyan">{MOCK_SESSION.pin}</span>
+        <Badge tone={connected ? 'success' : 'warning'} size="sm" dot>
+          {connected ? 'Tersambung' : 'Menyambung'}
+        </Badge>
+
+        <span className="text-pin text-sm text-accent-cyan">{pin}</span>
 
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-chalk-mute">
           <GroupsIcon className="h-4 w-4" />
-          {stage === 'lobby' ? joined : MOCK_PLAYERS.length}
+          {players.length}
         </span>
 
         <IconButton
           icon={CloseIcon}
           label="Keluar dari sesi"
           size="sm"
-          onClick={() => {
+          onClick={async () => {
+            try {
+              await advanceSession(sessionId, 'ended', questionIndex)
+            } catch {
+              /* sesi tetap ditinggalkan walau gagal menutup */
+            }
             window.location.hash = '/dashboard'
           }}
         />
@@ -217,40 +309,54 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
 
       <span className="ml-auto flex items-center gap-2">
         {stage === 'question' ? (
-          <Badge tone={remaining <= 5 ? 'danger' : 'cyan'} size="sm">
-            {revealed ? 'Waktu habis' : 'Jawaban dibuka'}
-          </Badge>
-        ) : null}
-
-        {stage === 'question' ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setRevealed(true)
-              setStageIndex(2)
-            }}
-          >
-            Lewati soal
-          </Button>
+          <>
+            <Badge tone={remaining <= 5 ? 'danger' : 'cyan'} size="sm">
+              {revealed ? 'Waktu habis' : `${answersIn} jawaban masuk`}
+            </Badge>
+            <Button size="sm" variant="secondary" onClick={tampilkanHasil}>
+              Lewati soal
+            </Button>
+          </>
         ) : null}
 
         {stage === 'result' ? (
+          <>
+            <Button size="sm" variant="secondary" onClick={tampilkanPeringkat}>
+              Lihat peringkat
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              trailingIcon={ArrowRightIcon}
+              onClick={soalBerikutnya}
+            >
+              {questionIndex + 1 >= questions.length ? 'Podium' : 'Soal berikutnya'}
+            </Button>
+          </>
+        ) : null}
+
+        {stage === 'leaderboard' ? (
           <Button
             size="sm"
-            variant="secondary"
-            onClick={() => {
-              advanceQuestion()
-              setStageIndex(1)
-            }}
+            variant="primary"
+            trailingIcon={ArrowRightIcon}
+            onClick={soalBerikutnya}
           >
-            Soal berikutnya
+            {questionIndex + 1 >= questions.length ? 'Podium' : 'Soal berikutnya'}
           </Button>
         ) : null}
 
-        <Button size="sm" variant="primary" trailingIcon={ArrowRightIcon} onClick={next}>
-          {stageIndex === STAGES.length - 1 ? 'Sesi baru' : 'Lanjut'}
-        </Button>
+        {stage === 'podium' ? (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              window.location.hash = '/dashboard'
+            }}
+          >
+            Selesai
+          </Button>
+        ) : null}
       </span>
     </nav>
   )
@@ -264,32 +370,57 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
         {/* ---------------------------------- Lobi ---------------------------------- */}
         {stage === 'lobby' ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-8">
-            {pinPanel}
+            <Card
+              padding="lg"
+              className="flex w-full max-w-3xl flex-col gap-5 sm:flex-row sm:items-center"
+            >
+              <div className="flex flex-1 flex-col gap-1">
+                <p className="text-sm font-bold text-chalk-mute">
+                  Buka <span className="text-chalk">codelabz.id/join</span> lalu masukkan PIN
+                </p>
+                <p className="text-pin mt-1 text-4xl text-accent-cyan sm:text-6xl">{pin}</p>
+                <p className="text-xs text-chalk-faint">Tidak perlu memasang aplikasi</p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-3 sm:flex-col">
+                <Badge tone="cyan" dot>
+                  {players.length} peserta
+                </Badge>
+                <span className="text-xs font-semibold text-chalk-faint">
+                  {presenceCount} terhubung
+                </span>
+              </div>
+            </Card>
 
             <div className="flex w-full max-w-3xl flex-col gap-3">
               <p className="text-xs font-bold uppercase tracking-wider text-chalk-faint">
                 Peserta yang bergabung
               </p>
 
-              <div className="dark-scroll grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
-                {MOCK_PLAYERS.slice(0, joined).map((player) => (
-                  <PlayerBadge key={player.id} name={player.name} size="sm" />
-                ))}
-
-                {joined === 0 ? (
-                  <p className="col-span-full py-6 text-center text-sm text-chalk-faint">
-                    Menunggu peserta pertama bergabung...
-                  </p>
-                ) : null}
-              </div>
+              {players.length === 0 ? (
+                <p className="py-6 text-center text-sm text-chalk-faint">
+                  Menunggu peserta pertama bergabung...
+                </p>
+              ) : (
+                <div className="dark-scroll grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+                  {players.map((player) => (
+                    <span
+                      key={player.id}
+                      className="truncate rounded-panel border border-hairline bg-surface px-3 py-2 text-sm font-bold text-chalk"
+                    >
+                      {player.name}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <Button
               variant="brand"
               size="lg"
               leadingIcon={PlayIcon}
-              disabled={joined === 0}
-              onClick={goLive}
+              disabled={players.length === 0}
+              onClick={mulaiPermainan}
             >
               Mulai permainan
             </Button>
@@ -297,16 +428,23 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
         ) : null}
 
         {/* ------------------------------- Pertanyaan ------------------------------- */}
-        {stage === 'question' ? (
+        {stage === 'question' && question ? (
           <div className="flex flex-1 flex-col gap-5">
             <div className="flex items-start gap-5">
               <div className="min-w-0 flex-1 rounded-card border border-hairline bg-surface px-6 py-5">
                 <Badge tone="blue" size="sm" className="mb-3">
-                  Soal {question.index} dari {MOCK_QUESTIONS.length}
+                  Soal {questionIndex + 1} dari {questions.length}
                 </Badge>
                 <p className="font-display text-2xl font-bold leading-snug text-chalk sm:text-4xl">
                   {question.text}
                 </p>
+                {question.media ? (
+                  <img
+                    src={question.media}
+                    alt=""
+                    className="mt-4 max-h-56 rounded-panel object-contain"
+                  />
+                ) : null}
               </div>
 
               <div className="flex shrink-0 flex-col items-center gap-3">
@@ -317,7 +455,6 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
                   className="hidden shrink-0 sm:inline-flex"
                 />
 
-                {/* Jumlah peserta yang sudah menjawab */}
                 <div className="rounded-panel border border-accent-cyan/35 bg-accent-cyan/10 px-5 py-2 text-center">
                   <p className="font-mono text-2xl font-bold leading-none text-accent-cyan">
                     {answersIn}
@@ -337,7 +474,6 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
                     slot={index}
                     label={answer.text}
                     variant="display"
-                    count={revealed ? distribution[index].count : null}
                     showCorrect={revealed}
                     correct={answer.correct}
                     state={revealed && !answer.correct ? 'dimmed' : 'idle'}
@@ -350,14 +486,12 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
                 <p className="font-mono text-6xl font-bold leading-none text-accent-cyan sm:text-7xl">
                   {readyLeft}
                 </p>
-
                 <div className="h-1.5 w-full max-w-md overflow-hidden rounded-pill bg-surface-soft">
                   <div
                     className="h-full rounded-pill bg-brand-sweep transition-[width] duration-1000 ease-linear"
                     style={{ width: (readyLeft / READY_SECONDS) * 100 + '%' }}
                   />
                 </div>
-
                 <p className="text-sm font-semibold text-chalk-mute">
                   Pilihan jawaban muncul sebentar lagi
                 </p>
@@ -367,21 +501,26 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
         ) : null}
 
         {/* ---------------------------------- Hasil ---------------------------------- */}
-        {stage === 'result' ? (
+        {stage === 'result' && question ? (
           <div className="flex flex-1 flex-col gap-5">
             <div className="rounded-card border border-hairline bg-surface px-6 py-4">
               <p className="font-display text-lg font-bold text-chalk sm:text-2xl">
                 {question.text}
               </p>
               <p className="mt-1 text-xs font-semibold text-chalk-mute">
-                {totalResponses} jawaban masuk · {distribution.find((item) => item.correct)?.count}{' '}
-                benar
+                {totalResponses} jawaban masuk
               </p>
             </div>
 
-            <div className="min-h-0 flex-1 rounded-card border border-hairline bg-elevated p-5">
-              <AnswerChart items={distribution} />
-            </div>
+            {distribution.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-card border border-hairline bg-elevated p-5">
+                <p className="text-sm text-chalk-faint">Belum ada jawaban yang tercatat.</p>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 rounded-card border border-hairline bg-elevated p-5">
+                <AnswerChart items={distribution} />
+              </div>
+            )}
           </div>
         ) : null}
 
@@ -391,13 +530,14 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
             <div className="flex items-center gap-3">
               <TrophyIcon className="h-5 w-5 text-warning" />
               <h2 className="font-display text-xl font-bold text-chalk">Peringkat sementara</h2>
-              <Badge tone="neutral" size="sm" className="ml-auto">
-                setelah soal {question.index}
-              </Badge>
             </div>
 
             <div className="dark-scroll min-h-0 flex-1 overflow-y-auto pr-1">
-              <LeaderboardList players={MOCK_PLAYERS} />
+              {leaderboard.length === 0 ? (
+                <p className="py-8 text-center text-sm text-chalk-faint">Belum ada skor.</p>
+              ) : (
+                <LeaderboardList players={leaderboard} />
+              )}
             </div>
           </div>
         ) : null}
@@ -414,7 +554,7 @@ export default function HostView({ params = {}, startStage = 'lobby' }) {
               </h2>
             </div>
 
-            <PodiumStage players={MOCK_PLAYERS.slice(0, 3)} />
+            <PodiumStage players={leaderboard.slice(0, 3)} />
           </div>
         ) : null}
       </div>

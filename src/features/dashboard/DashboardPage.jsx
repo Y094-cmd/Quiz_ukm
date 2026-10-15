@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import AppLayout from '../../layouts/AppLayout.jsx'
 import SideNav from '../../components/dashboard/SideNav.jsx'
@@ -12,41 +12,27 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
 import { CloseIcon, LibraryIcon, PlayIcon, PlusIcon, RocketIcon, SparklesIcon, TrophyIcon } from '../../components/common/Icons.jsx'
-import { MOCK_LIBRARY } from '../../data/mock/libraryMock.js'
+import useAsync from '../../lib/useAsync.js'
+import { useAuthSession } from '../../lib/auth.js'
+import { listMyQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
 import toast from '../../components/ui/toast.js'
 
 /**
  * Dasbor pembuat kuis.
  *
- * CATATAN SIMULASI
- * ----------------
- * Data diambil dari src/data/mock/libraryMock.js, bukan dari server.
- * Status "memuat" di bawah ini juga disimulasikan agar tiga keadaan
- * antarmuka (memuat, kosong, galat) dapat diuji sebelum backend ada.
- *
- * Untuk mencoba keadaan galat, buka #/dashboard?error=1.
+ * Data diambil dari Supabase. Tiga keadaan antarmuka ditangani sungguhan:
+ * memuat (kerangka), kosong (ajakan membuat kuis), dan gagal (tombol coba lagi).
  */
-export default function DashboardPage({ params = {} }) {
-  const [loading, setLoading] = useState(true)
+export default function DashboardPage() {
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [quizzes, setQuizzes] = useState(MOCK_LIBRARY)
-  const [failed, setFailed] = useState(Boolean(params.error))
 
-  // Simulasi pengambilan data awal.
-  useEffect(() => {
-    if (failed) {
-      setLoading(false)
-      return undefined
-    }
-    const timer = setTimeout(() => setLoading(false), 550)
-    return () => clearTimeout(timer)
-  }, [failed])
+  const { user } = useAuthSession()
+  const userName =
+    user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
 
-  const retry = () => {
-    setFailed(false)
-    setLoading(true)
-  }
+  const { loading, data, error, reload } = useAsync(() => listMyQuizzes(), [])
+  const quizzes = data || []
 
   const visible = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -54,23 +40,56 @@ export default function DashboardPage({ params = {} }) {
     return quizzes.filter((quiz) => quiz.title.toLowerCase().includes(keyword)).slice(0, 6)
   }, [quizzes, search])
 
-  const toggleFavorite = (target) => {
-    setQuizzes((current) =>
-      current.map((quiz) =>
-        quiz.id === target.id ? { ...quiz, favorite: !quiz.favorite } : quiz
+  const toggleFavorite = async (target) => {
+    try {
+      await setQuizFavorite(target.id, !target.favorite)
+      toast.info(
+        target.favorite ? 'Dihapus dari favorit' : 'Ditambahkan ke favorit',
+        target.title
       )
-    )
-    toast.info(
-      target.favorite ? 'Dihapus dari favorit' : 'Ditambahkan ke favorit',
-      target.title
-    )
+      reload()
+    } catch (issue) {
+      toast.error('Gagal mengubah favorit', issue.message)
+    }
   }
 
+  const totalPlays = quizzes.reduce((sum, quiz) => sum + (quiz.plays || 0), 0)
+  const totalQuestions = quizzes.reduce((sum, quiz) => sum + (quiz.questionCount || 0), 0)
+  const activeCount = quizzes.filter((quiz) => quiz.status === 'aktif').length
+
   const stats = [
-    { id: 'quiz', icon: LibraryIcon, tone: 'blue', label: 'Total kuis', value: quizzes.length, hint: '3 aktif, 1 draf' },
-    { id: 'plays', icon: PlayIcon, tone: 'violet', label: 'Total permainan', value: '638', hint: '+42 minggu ini' },
-    { id: 'players', icon: TrophyIcon, tone: 'cyan', label: 'Rata-rata peserta', value: '18', hint: 'per sesi' },
-    { id: 'streak', icon: SparklesIcon, tone: 'coral', label: 'Kuis favorit', value: quizzes.filter((q) => q.favorite).length, hint: 'ditandai bintang' },
+    {
+      id: 'quiz',
+      icon: LibraryIcon,
+      tone: 'blue',
+      label: 'Total kuis',
+      value: quizzes.length,
+      hint: `${activeCount} aktif, ${quizzes.length - activeCount} draf`,
+    },
+    {
+      id: 'plays',
+      icon: PlayIcon,
+      tone: 'violet',
+      label: 'Total permainan',
+      value: totalPlays.toLocaleString('id-ID'),
+      hint: 'dari seluruh sesi',
+    },
+    {
+      id: 'questions',
+      icon: TrophyIcon,
+      tone: 'cyan',
+      label: 'Total soal',
+      value: totalQuestions,
+      hint: 'di semua kuis',
+    },
+    {
+      id: 'favorite',
+      icon: SparklesIcon,
+      tone: 'coral',
+      label: 'Kuis favorit',
+      value: quizzes.filter((quiz) => quiz.favorite).length,
+      hint: 'ditandai bintang',
+    },
   ]
 
   return (
@@ -82,7 +101,7 @@ export default function DashboardPage({ params = {} }) {
           searchValue={search}
           onSearch={setSearch}
           onOpenMenu={() => setDrawerOpen(true)}
-          userName="Rani"
+          userName={userName}
           actions={
             <Button
               size="sm"
@@ -111,11 +130,13 @@ export default function DashboardPage({ params = {} }) {
         </header>
 
         {/* -------------------------------- Galat -------------------------------- */}
-        {failed ? (
+        {error ? (
           <ErrorState
             title="Gagal memuat dasbor"
-            description="Data kuis tidak dapat diambil. Periksa koneksi lalu coba lagi."
-            onRetry={retry}
+            description={
+              error.message || 'Data kuis tidak dapat diambil. Periksa koneksi lalu coba lagi.'
+            }
+            onRetry={reload}
           />
         ) : (
           <>

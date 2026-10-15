@@ -7,31 +7,30 @@ import Input from '../../components/ui/Input.jsx'
 import toast from '../../components/ui/toast.js'
 import { GoogleIcon } from '../../components/common/Icons.jsx'
 import { RULES, validate } from '../../lib/validators.js'
+import { signInWithEmail, signInWithGoogle, sendPasswordReset, useEnabledProviders } from '../../lib/auth.js'
 
 /**
  * Halaman masuk.
  *
- * CATATAN SIMULASI
- * ----------------
- * Autentikasi BELUM tersambung ke Supabase. Formulir ini memvalidasi masukan
- * lalu menampilkan pesan bahwa koneksi belum aktif — bukan berpura-pura
- * berhasil masuk. Penyambungan sungguhan dikerjakan setelah skema Supabase
- * dijalankan.
+ * Tersambung ke Supabase Auth. Kesalahan dari server diterjemahkan ke Bahasa
+ * Indonesia oleh src/lib/auth.js sebelum ditampilkan.
  */
-export default function LoginPage({ onExit }) {
+export default function LoginPage({ onExit, params = {} }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
   const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const providers = useEnabledProviders()
 
-  const submit = () => {
+  const submit = async () => {
     const raw = {
       email:
         validate(email, [
           [RULES.required, 'Email wajib diisi.'],
           [RULES.minLength, 5, 'Email tidak valid.'],
         ]) || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : 'Format email tidak valid.'),
-      password: validate(password, [[RULES.minLength, 8, 'Kata sandi minimal 8 karakter.']]),
+      password: validate(password, [[RULES.required, 'Kata sandi wajib diisi.']]),
     }
 
     const nextErrors = Object.fromEntries(
@@ -44,10 +43,47 @@ export default function LoginPage({ onExit }) {
       return
     }
 
-    toast.warning(
-      'Autentikasi belum tersambung',
-      'Skema Supabase belum dijalankan, jadi proses masuk belum bisa diproses.'
-    )
+    setBusy(true)
+    try {
+      await signInWithEmail(email, password)
+      toast.success('Berhasil masuk', 'Selamat datang kembali.')
+
+      /*
+       * Bila pengguna tadi diarahkan ke sini dari halaman kerja (mis. #/studio),
+       * kembalikan dia ke halaman itu. Tanpa ini, ia selalu mendarat di Dasbor
+       * dan harus mencari sendiri halaman yang tadi ingin dibuka.
+       */
+      const tujuan = params.next ? decodeURIComponent(params.next) : 'dashboard'
+      window.location.hash = `/${tujuan}`
+    } catch (issue) {
+      toast.error('Gagal masuk', issue.message)
+      setErrors({ password: issue.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const masukGoogle = async () => {
+    try {
+      await signInWithGoogle()
+    } catch (issue) {
+      toast.error('Gagal masuk dengan Google', issue.message)
+    }
+  }
+
+  const lupaSandi = async () => {
+    const pesan = validate(email, [[RULES.required, 'Isi email Anda terlebih dahulu.']])
+    if (pesan) {
+      setErrors({ email: pesan })
+      toast.error('Email belum diisi', pesan)
+      return
+    }
+    try {
+      await sendPasswordReset(email)
+      toast.success('Tautan dikirim', `Periksa kotak masuk ${email.trim()}.`)
+    } catch (issue) {
+      toast.error('Gagal mengirim tautan', issue.message)
+    }
   }
 
   return (
@@ -60,25 +96,24 @@ export default function LoginPage({ onExit }) {
           </p>
         </header>
 
-        <Button
-          variant="secondary"
-          full
-          leadingIcon={GoogleIcon}
-          onClick={() =>
-            toast.warning(
-              'Autentikasi belum tersambung',
-              'Masuk dengan Google akan aktif setelah Supabase dikonfigurasi.'
-            )
-          }
-        >
-          Masuk dengan Google
-        </Button>
+        {/*
+          Tombol Google hanya muncul bila providernya benar-benar aktif di
+          Supabase. Bila belum, menampilkannya hanya akan membawa pengguna ke
+          halaman galat mentah "provider is not enabled".
+        */}
+        {providers.google ? (
+          <>
+            <Button variant="secondary" full leadingIcon={GoogleIcon} onClick={masukGoogle}>
+              Masuk dengan Google
+            </Button>
 
-        <div className="flex items-center gap-3">
-          <span className="h-px flex-1 bg-hairline" />
-          <span className="text-xs font-bold text-chalk-faint">atau</span>
-          <span className="h-px flex-1 bg-hairline" />
-        </div>
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-hairline" />
+              <span className="text-xs font-bold text-chalk-faint">atau</span>
+              <span className="h-px flex-1 bg-hairline" />
+            </div>
+          </>
+        ) : null}
 
         <Input
           id="login-email"
@@ -120,17 +155,15 @@ export default function LoginPage({ onExit }) {
           />
           <button
             type="button"
-            onClick={() =>
-              toast.info('Belum tersedia', 'Pemulihan kata sandi menyusul setelah Supabase aktif.')
-            }
+            onClick={lupaSandi}
             className="text-sm font-bold text-accent-blue underline underline-offset-2 hover:text-accent-cyan"
           >
             Lupa kata sandi?
           </button>
         </div>
 
-        <Button variant="brand" size="lg" full onClick={submit}>
-          Masuk
+        <Button variant="brand" size="lg" full loading={busy} onClick={submit}>
+          {busy ? 'Memproses' : 'Masuk'}
         </Button>
 
         <p className="text-sm font-semibold text-chalk-mute">

@@ -1,0 +1,10 @@
+# Akhir baris dipaksa LF agar berkas tidak rusak saat dipindah antara
+# Windows dan Linux (Vercel). Berkas biner dikecualikan.
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.glb  binary
+*.ico  binary

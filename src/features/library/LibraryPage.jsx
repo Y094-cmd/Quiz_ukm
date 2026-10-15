@@ -8,56 +8,73 @@ import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
+import ErrorState from '../../components/ui/ErrorState.jsx'
+import Skeleton from '../../components/ui/Skeleton.jsx'
 import Tabs from '../../components/ui/Tabs.jsx'
 import { CloseIcon, LibraryIcon, PlusIcon } from '../../components/common/Icons.jsx'
-import {
-  MOCK_LIBRARY,
-  MOCK_LIBRARY_FILTERS,
-  filterLibrary,
-} from '../../data/mock/libraryMock.js'
+import useAsync from '../../lib/useAsync.js'
+import { listReadableQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
 import toast from '../../components/ui/toast.js'
 
 /**
  * Perpustakaan kuis.
  *
- * CATATAN SIMULASI
- * ----------------
- * Daftar kuis berasal dari src/data/mock/libraryMock.js, bukan dari server.
- * Penyaring dan pencarian bekerja di sisi klien sampai backend tersedia.
+ * Data diambil dari Supabase. Penyaring dan pencarian tetap berjalan di sisi
+ * peramban karena daftar kuis satu pengguna jumlahnya terbatas — jauh lebih
+ * responsif daripada meminta ulang ke server pada setiap ketikan.
  */
+
+/** Penyaring yang benar-benar punya padanan di database. */
+const FILTERS = [
+  { id: 'semua', label: 'Semua' },
+  { id: 'aktif', label: 'Aktif' },
+  { id: 'draf', label: 'Draf' },
+  { id: 'favorit', label: 'Favorit' },
+]
+
+function applyFilter(items, filterId) {
+  if (filterId === 'aktif') return items.filter((quiz) => quiz.status === 'aktif')
+  if (filterId === 'draf') return items.filter((quiz) => quiz.status !== 'aktif')
+  if (filterId === 'favorit') return items.filter((quiz) => quiz.favorite)
+  return items
+}
+
 export default function LibraryPage() {
   const [filter, setFilter] = useState('semua')
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [items, setItems] = useState(MOCK_LIBRARY)
+
+  const { loading, data, error, reload } = useAsync(() => listReadableQuizzes(), [])
+  const items = data || []
 
   const visible = useMemo(() => {
-    const byFilter = filterLibrary(items, filter)
+    const byFilter = applyFilter(items, filter)
     const keyword = search.trim().toLowerCase()
     if (!keyword) return byFilter
     return byFilter.filter(
       (quiz) =>
         quiz.title.toLowerCase().includes(keyword) ||
-        quiz.subject.toLowerCase().includes(keyword)
+        (quiz.subject || '').toLowerCase().includes(keyword)
     )
   }, [items, filter, search])
 
-  const toggleFavorite = (target) => {
-    setItems((current) =>
-      current.map((quiz) =>
-        quiz.id === target.id ? { ...quiz, favorite: !quiz.favorite } : quiz
+  const toggleFavorite = async (target) => {
+    try {
+      await setQuizFavorite(target.id, !target.favorite)
+      toast.info(
+        target.favorite ? 'Dihapus dari favorit' : 'Ditambahkan ke favorit',
+        target.title
       )
-    )
-    toast.info(
-      target.favorite ? 'Dihapus dari favorit' : 'Ditambahkan ke favorit',
-      target.title
-    )
+      reload()
+    } catch (issue) {
+      toast.error('Gagal mengubah favorit', issue.message)
+    }
   }
 
-  const tabItems = MOCK_LIBRARY_FILTERS.map((item) => ({
+  const tabItems = FILTERS.map((item) => ({
     id: item.id,
     label: item.label,
-    badge: filterLibrary(items, item.id).length,
+    badge: applyFilter(items, item.id).length,
   }))
 
   return (
@@ -118,7 +135,19 @@ export default function LibraryPage() {
         </div>
 
         {/* ---------------------------------- Daftar ---------------------------------- */}
-        {visible.length === 0 ? (
+        {error ? (
+          <ErrorState
+            title="Gagal memuat perpustakaan"
+            description={error.message || 'Daftar kuis tidak dapat diambil.'}
+            onRetry={reload}
+          />
+        ) : loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <Skeleton.Block key={index} className="h-[210px] w-full" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
           <EmptyState
             icon={LibraryIcon}
             title="Tidak ada kuis pada penyaring ini"
@@ -173,9 +202,8 @@ export default function LibraryPage() {
                 Info
               </Badge>
               <p className="text-sm text-chalk-mute">
-                Menampilkan {visible.length} dari {items.length} kuis. Pencarian dan penyaring masih
-                berjalan di sisi klien sampai backend tersedia.
-              </p>
+              Menampilkan {visible.length} dari {items.length} kuis milik Anda.
+            </p>
             </Card>
           </>
         )}

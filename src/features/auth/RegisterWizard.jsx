@@ -5,9 +5,13 @@ import StepUserType from './steps/StepUserType.jsx'
 import StepWorkplace from './steps/StepWorkplace.jsx'
 import StepDone from './steps/StepDone.jsx'
 import { stepMeta } from './stepsData.js'
+import { signUpWithEmail, signInWithGoogle } from '../../lib/auth.js'
+import toast from '../../components/ui/toast.js'
 
 const initialData = {
   email: '',
+  password: '',
+  password2: '',
   googleEmail: '',
   authMethod: null,
   marketing: false,
@@ -28,6 +32,37 @@ const initialData = {
 export default function RegisterWizard({ onExit }) {
   const [stack, setStack] = useState(['options'])
   const [data, setData] = useState(initialData)
+  const [busy, setBusy] = useState(false)
+
+  /**
+   * Membuat akun SUNGGUHAN di Supabase, lalu mengarahkan ke halaman masuk.
+   *
+   * Sebelumnya langkah ini hanya berpindah halaman tanpa membuat akun apa pun.
+   * Sekarang pilihan peran dan tempat pemakaian disimpan sebagai metadata
+   * pengguna, sehingga profil dapat mengisinya otomatis.
+   */
+  const finishSignUp = useCallback(async () => {
+    setBusy(true)
+    try {
+      await signUpWithEmail(data.email, data.password, {
+        display_name: data.email.split('@')[0],
+        role: data.userType,
+        workplace: data.workplace,
+      })
+
+      toast.success(
+        'Akun dibuat',
+        'Kami mengirim email konfirmasi. Buka tautannya sebelum masuk.'
+      )
+
+      if (typeof onExit === 'function') onExit()
+      else window.location.hash = '/login'
+    } catch (issue) {
+      toast.error('Gagal mendaftar', issue.message)
+    } finally {
+      setBusy(false)
+    }
+  }, [data, onExit])
 
   const current = stack[stack.length - 1]
   const meta = stepMeta[current]
@@ -54,9 +89,12 @@ export default function RegisterWizard({ onExit }) {
     else exitWizard()
   }
 
-  const handleGoogle = () => {
-    patch({ authMethod: 'google', googleEmail: 'gaya.baru@gmail.com' })
-    goTo('user-type')
+  const handleGoogle = async () => {
+    try {
+      await signInWithGoogle()
+    } catch (issue) {
+      toast.error('Gagal masuk dengan Google', issue.message)
+    }
   }
 
   const handleEmailSubmit = () => {
@@ -89,7 +127,9 @@ export default function RegisterWizard({ onExit }) {
 
       {current === 'workplace' ? <StepWorkplace data={data} onSelect={handleWorkplace} /> : null}
 
-      {current === 'done' ? <StepDone data={data} onFinish={exitWizard} /> : null}
+      {current === 'done' ? (
+        <StepDone data={data} onFinish={finishSignUp} busy={busy} />
+      ) : null}
     </AuthShell>
   )
 }

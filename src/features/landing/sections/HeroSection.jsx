@@ -40,9 +40,9 @@ export default function HeroSection({ navigate }) {
       <div className="pointer-events-none absolute -right-32 top-24 h-[460px] w-[460px] rounded-full bg-glow-cyan" />
       <div className="pointer-events-none absolute -left-40 bottom-0 h-[380px] w-[380px] rounded-full bg-glow-blue" />
 
-      <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-gutter py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 lg:px-gutter-lg lg:py-20">
+      <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-gutter py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 lg:px-gutter-lg lg:py-20">
         {/* ------------------------------- Teks ------------------------------- */}
-        <div className="flex flex-col items-start gap-6">
+        <div className="flex min-w-0 flex-col items-start gap-6">
           <Reveal>
             <Badge tone="cyan" dot>
               Kuis real-time untuk kelas dan acara
@@ -136,7 +136,7 @@ export default function HeroSection({ navigate }) {
         </div>
 
         {/* --------------------------- Logo 3D + "Quiz" --------------------------- */}
-        <div className="relative">
+        <div className="relative min-w-0">
           {/* Lingkaran cahaya di belakang logo */}
           <div
             className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-[58%] rounded-full sm:h-[440px] sm:w-[440px]"

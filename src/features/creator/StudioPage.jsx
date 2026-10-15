@@ -22,7 +22,15 @@ import {
   RocketIcon,
   SlidersIcon,
 } from '../../components/common/Icons.jsx'
-import { MOCK_QUESTIONS } from '../../data/mock/gameMock.js'
+import useAsync from '../../lib/useAsync.js'
+import ErrorState from '../../components/ui/ErrorState.jsx'
+import Spinner from '../../components/ui/Spinner.jsx'
+import {
+  listMyQuizzes,
+  createQuiz,
+  getQuizWithQuestions,
+  saveQuizTree,
+} from '../../data/api/quizzes.js'
 import toast from '../../components/ui/toast.js'
 
 /**
@@ -111,26 +119,31 @@ function answersForType(type) {
   return ANSWER_TONES.map((_, index) => ({ text: '', correct: index === 0 }))
 }
 
-function buildInitialQuiz() {
+/** Bentuk kuis kosong, dipakai sebelum data selesai dimuat dari server. */
+function emptyQuiz() {
   return {
-    title: 'Dasar Pemrograman',
-    description: 'Kuis pengantar untuk materi dasar pemrograman.',
+    title: '',
+    description: '',
     cover: null,
     language: 'id',
     visibility: 'privat',
-    folder: 'Kelas XI RPL 1',
-    questions: MOCK_QUESTIONS.map((question) => ({
-      id: question.id,
-      type: 'ganda',
-      text: question.text,
-      media: null,
-      time: String(question.time),
-      points: 'standard',
-      answers: question.answers.map((answer) => ({
-        text: answer.text,
-        correct: answer.correct,
-      })),
-    })),
+    folder: '',
+    subject: '',
+    status: 'draf',
+    questions: [],
+  }
+}
+
+/** Satu pertanyaan kosong baru. Id sementara; server memberi id asli saat disimpan. */
+function newQuestion() {
+  return {
+    id: 'baru-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    type: 'ganda',
+    text: '',
+    media: null,
+    time: '20',
+    points: 'standard',
+    answers: answersForType('ganda'),
   }
 }
 
@@ -142,13 +155,64 @@ function isComplete(question) {
 }
 
 export default function StudioPage() {
-  const [quiz, setQuiz] = useState(buildInitialQuiz)
-  const [activeId, setActiveId] = useState('q1')
+  const [quiz, setQuiz] = useState(emptyQuiz)
+  const [activeId, setActiveId] = useState(null)
+  const [quizId, setQuizId] = useState(null)
   const [savedOpen, setSavedOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shuffle, setShuffle] = useState(false)
   const [showRank, setShowRank] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  /*
+   * Memuat kuis terbaru milik pengguna. Bila belum punya kuis sama sekali,
+   * satu kuis draf dibuat otomatis supaya Studio langsung dapat dipakai.
+   */
+  const { loading, error, reload } = useAsync(async () => {
+    const daftar = await listMyQuizzes()
+    const target = daftar[0] || (await createQuiz({ title: 'Kuis tanpa judul' }))
+    const lengkap = await getQuizWithQuestions(target.id)
+
+    const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
+
+    setQuizId(target.id)
+    setQuiz({ ...lengkap, questions: pertanyaan })
+    setActiveId(pertanyaan[0].id)
+
+    return target
+  }, [])
+
+  /** Menyimpan seluruh kuis ke server. */
+  const simpan = async () => {
+    if (!quizId) return
+
+    setSaving(true)
+    try {
+      await saveQuizTree(
+        quizId,
+        {
+          title: quiz.title.trim() || 'Kuis tanpa judul',
+          description: quiz.description,
+          cover: quiz.cover,
+          language: quiz.language,
+          visibility: quiz.visibility,
+          folder: quiz.folder,
+          subject: quiz.subject,
+          status: quiz.status,
+        },
+        quiz.questions
+      )
+
+      setSavedOpen(true)
+      toast.success('Kuis tersimpan', 'Perubahan sudah tersimpan di server.')
+      reload()
+    } catch (issue) {
+      toast.error('Gagal menyimpan', issue.message)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const active = useMemo(
     () => quiz.questions.find((question) => question.id === activeId) || quiz.questions[0],
@@ -379,10 +443,8 @@ export default function StudioPage() {
               variant="brand"
               size="sm"
               leadingIcon={CheckIcon}
-              onClick={() => {
-                setSavedOpen(true)
-                toast.success('Kuis tersimpan', 'Perubahan berlaku selama sesi ini.')
-              }}
+              loading={saving}
+              onClick={simpan}
             >
               Simpan
             </Button>
@@ -403,6 +465,19 @@ export default function StudioPage() {
       </header>
 
       {/* --------------------------------- Konten --------------------------------- */}
+      {loading ? (
+        <div className="flex flex-1 items-center justify-center py-24">
+          <Spinner size="lg" label="Memuat kuis" />
+        </div>
+      ) : error ? (
+        <div className="px-gutter py-10 lg:px-gutter-lg">
+          <ErrorState
+            title="Gagal memuat kuis"
+            description={error.message || 'Kuis tidak dapat diambil dari server.'}
+            onRetry={reload}
+          />
+        </div>
+      ) : (
       <div className="grid flex-1 gap-5 px-gutter py-5 lg:grid-cols-[260px_minmax(0,1fr)_290px] lg:px-gutter-lg">
         {/* ----------------------------- Daftar soal ----------------------------- */}
         <aside className="flex flex-col gap-3">
@@ -590,6 +665,8 @@ export default function StudioPage() {
           </Card>
         </aside>
       </div>
+
+      )}
 
       {/* ---------------------------- Modal pengaturan ---------------------------- */}
       <Modal

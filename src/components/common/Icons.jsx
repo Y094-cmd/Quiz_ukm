@@ -12,6 +12,15 @@ const base = {
   strokeLinejoin: 'round',
 }
 
+export function UserIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <circle cx="12" cy="8" r="3.6" />
+      <path d="M4.8 20c0-3.8 3.2-5.8 7.2-5.8s7.2 2 7.2 5.8" />
+    </svg>
+  )
+}
+
 export function CompassIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...base}>

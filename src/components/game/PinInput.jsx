@@ -64,7 +64,7 @@ export default function PinInput({
   }
 
   return (
-    <div className={cn('flex items-center justify-center gap-2 sm:gap-3', className)}>
+    <div className={cn('flex w-full items-center justify-center gap-1.5 sm:gap-3', className)}>
       {Array.from({ length }).map((_, index) => (
         <input
           key={index}
@@ -81,8 +81,10 @@ export default function PinInput({
           onKeyDown={(event) => handleKeyDown(index, event)}
           onFocus={(event) => event.target.select()}
           className={cn(
-            'h-14 w-11 rounded-panel border bg-surface-soft text-center font-mono text-2xl font-bold',
-            'text-chalk caret-accent-cyan transition-colors duration-200 sm:h-16 sm:w-14 sm:text-3xl',
+            // Lebar lentur: kotak menyusut sendiri di ponsel sempit, sehingga
+            // enam kotak tidak pernah memaksa halaman melebar.
+            'h-12 min-w-0 max-w-11 flex-1 rounded-panel border bg-surface-soft text-center font-mono text-xl font-bold',
+            'text-chalk caret-accent-cyan transition-colors duration-200 sm:h-16 sm:max-w-14 sm:text-3xl',
             'focus:outline-none focus:ring-2 focus:ring-accent-cyan/50 focus:border-accent-cyan',
             'disabled:cursor-not-allowed disabled:opacity-50',
             digits[index].trim() ? 'border-accent-cyan/50' : 'border-hairline'

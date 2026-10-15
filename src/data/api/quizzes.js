@@ -1,0 +1,265 @@
+import { requireClient, unwrap } from '../../lib/supabase.js'
+
+/**
+ * Lapisan akses data kuis.
+ *
+ * Seluruh pemanggilan ke Supabase untuk kuis, pertanyaan, dan pilihan jawaban
+ * melewati berkas ini — bukan langsung dari komponen. Dengan begitu, aturan
+ * pengambilan data hanya ada di satu tempat.
+ *
+ * Seluruh izin tetap ditegakkan Row Level Security di database. Fungsi di sini
+ * TIDAK menambahkan pemeriksaan izin sendiri; bila RLS menolak, hasilnya kosong
+ * atau muncul galat.
+ */
+
+/** Kolom yang selalu diambil saat menampilkan daftar kuis. */
+const LIST_COLUMNS = [
+  'id',
+  'title',
+  'description',
+  'cover_url',
+  'language',
+  'visibility',
+  'folder',
+  'subject',
+  'status',
+  'favorite',
+  'created_at',
+  'updated_at',
+  'questions(count)',
+].join(', ')
+
+/** Bentuk baris kuis yang dipakai antarmuka. */
+function mapQuiz(row) {
+  // PostgREST mengembalikan relasi hitung sebagai array berisi satu objek.
+  const questionCount = Array.isArray(row.questions)
+    ? row.questions[0]?.count ?? 0
+    : row.questions?.count ?? 0
+
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description || '',
+    cover: row.cover_url || null,
+    language: row.language,
+    visibility: row.visibility,
+    folder: row.folder || '',
+    subject: row.subject || '',
+    status: row.status || 'draf',
+    favorite: Boolean(row.favorite),
+    plays: row.plays ?? 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    questionCount,
+  }
+}
+
+/** Mengambil jumlah permainan tiap kuis, lalu dijadikan peta id -> jumlah. */
+async function fetchPlayCounts(client) {
+  try {
+    const rows = unwrap(await client.rpc('get_quiz_play_counts'))
+    return new Map((rows || []).map((row) => [row.quiz_id, row.plays]))
+  } catch {
+    // Bila gagal, daftar kuis tetap tampil dengan angka 0 — tidak memblokir halaman.
+    return new Map()
+  }
+}
+
+/** Daftar kuis milik pengguna yang sedang masuk. */
+export async function listMyQuizzes() {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client.from('quizzes').select(LIST_COLUMNS).order('updated_at', { ascending: false })
+  )
+
+  const plays = await fetchPlayCounts(client)
+  return rows.map((row) => mapQuiz({ ...row, plays: plays.get(row.id) ?? 0 }))
+}
+
+/** Kuis yang boleh dibaca pengguna: milik sendiri, publik, atau dari grup. */
+export async function listReadableQuizzes() {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client.from('quizzes').select(LIST_COLUMNS).order('updated_at', { ascending: false })
+  )
+
+  const plays = await fetchPlayCounts(client)
+  return rows.map((row) => mapQuiz({ ...row, plays: plays.get(row.id) ?? 0 }))
+}
+
+/** Satu kuis lengkap beserta pertanyaan dan pilihan jawabannya. */
+export async function getQuizWithQuestions(quizId) {
+  const client = requireClient()
+
+  const quiz = unwrap(await client.from('quizzes').select('*').eq('id', quizId).single())
+
+  const questions = unwrap(
+    await client
+      .from('questions')
+      .select('*, answer_options(*)')
+      .eq('quiz_id', quizId)
+      .order('order_index', { ascending: true })
+  )
+
+  return {
+    ...mapQuiz(quiz),
+    questions: questions.map((question) => ({
+      id: question.id,
+      type: question.type,
+      text: question.prompt,
+      media: question.media_url,
+      time: String(question.time_limit),
+      points: question.points_mode,
+      acceptedAnswer: question.accepted_answer || '',
+      answers: (question.answer_options || [])
+        .sort((a, b) => a.order_index - b.order_index)
+        .map((option) => ({
+          id: option.id,
+          text: option.text,
+          correct: option.is_correct,
+        })),
+    })),
+  }
+}
+
+/** Membuat kuis kosong milik pengguna yang sedang masuk. */
+export async function createQuiz({ title = 'Kuis tanpa judul', description = '' } = {}) {
+  const client = requireClient()
+
+  const { data: session } = await client.auth.getUser()
+  const ownerId = session?.user?.id
+  if (!ownerId) throw new Error('Harus masuk terlebih dahulu untuk membuat kuis.')
+
+  return unwrap(
+    await client
+      .from('quizzes')
+      .insert({ owner_id: ownerId, title, description })
+      .select('id, title')
+      .single()
+  )
+}
+
+/** Memperbarui kolom kuis. */
+export async function updateQuiz(quizId, patch) {
+  const client = requireClient()
+
+  const payload = {}
+  if (patch.title !== undefined) payload.title = patch.title
+  if (patch.description !== undefined) payload.description = patch.description
+  if (patch.cover !== undefined) payload.cover_url = patch.cover
+  if (patch.language !== undefined) payload.language = patch.language
+  if (patch.visibility !== undefined) payload.visibility = patch.visibility
+  if (patch.folder !== undefined) payload.folder = patch.folder
+  if (patch.subject !== undefined) payload.subject = patch.subject
+  if (patch.status !== undefined) payload.status = patch.status
+  if (patch.favorite !== undefined) payload.favorite = patch.favorite
+
+  if (Object.keys(payload).length === 0) return null
+
+  return unwrap(
+    await client.from('quizzes').update(payload).eq('id', quizId).select('id').single()
+  )
+}
+
+/** Menandai atau melepas tanda favorit. */
+export async function setQuizFavorite(quizId, favorite) {
+  return updateQuiz(quizId, { favorite })
+}
+
+/** Menghapus kuis. Pertanyaan dan jawaban ikut terhapus lewat ON DELETE CASCADE. */
+export async function deleteQuiz(quizId) {
+  const client = requireClient()
+  return unwrap(await client.from('quizzes').delete().eq('id', quizId).select('id'))
+}
+
+/**
+ * Menyimpan seluruh pohon kuis: kuis, pertanyaan, dan pilihan jawaban.
+ *
+ * CARA KERJA
+ * ----------
+ * Supabase tidak menyediakan transaksi lintas tabel dari sisi klien, jadi
+ * penyimpanan dilakukan bertahap dengan urutan yang aman:
+ *   1. perbarui kuis,
+ *   2. hapus pertanyaan yang sudah tidak ada,
+ *   3. simpan setiap pertanyaan lalu pilihan jawabannya.
+ *
+ * Risiko yang perlu diketahui: bila koneksi terputus di tengah proses, sebagian
+ * perubahan bisa tersimpan. Untuk menghilangkan risiko itu sepenuhnya, langkah
+ * berikutnya adalah memindahkan penyimpanan ke satu fungsi RPC di database.
+ */
+export async function saveQuizTree(quizId, quiz, questions) {
+  const client = requireClient()
+
+  await updateQuiz(quizId, quiz)
+
+  const existingIds = unwrap(
+    await client.from('questions').select('id').eq('quiz_id', quizId)
+  ).map((row) => row.id)
+
+  const keptIds = questions.map((question) => question.id).filter((id) => existingIds.includes(id))
+  const removedIds = existingIds.filter((id) => !keptIds.includes(id))
+
+  if (removedIds.length > 0) {
+    unwrap(await client.from('questions').delete().in('id', removedIds).select('id'))
+  }
+
+  for (let index = 0; index < questions.length; index += 1) {
+    const question = questions[index]
+
+    const payload = {
+      quiz_id: quizId,
+      order_index: index,
+      type: question.type,
+      prompt: question.text,
+      media_url: question.media || null,
+      time_limit: Number(question.time) || 20,
+      points_mode: question.points,
+      accepted_answer: question.type === 'isian' ? question.answers[0]?.text || null : null,
+    }
+
+    let questionId = question.id
+    const isExisting = existingIds.includes(questionId)
+
+    if (isExisting) {
+      unwrap(
+        await client.from('questions').update(payload).eq('id', questionId).select('id').single()
+      )
+    } else {
+      const inserted = unwrap(
+        await client.from('questions').insert(payload).select('id').single()
+      )
+      questionId = inserted.id
+    }
+
+    // Pilihan jawaban selalu ditulis ulang agar urutannya pasti benar.
+    unwrap(await client.from('answer_options').delete().eq('question_id', questionId).select('id'))
+
+    const options = question.answers
+      .map((answer, position) => ({
+        question_id: questionId,
+        order_index: position,
+        text: answer.text,
+        is_correct: Boolean(answer.correct),
+      }))
+      .filter((option) => option.text.trim() !== '')
+
+    if (options.length > 0) {
+      unwrap(await client.from('answer_options').insert(options).select('id'))
+    }
+  }
+
+  return true
+}
+
+export default {
+  listMyQuizzes,
+  listReadableQuizzes,
+  getQuizWithQuestions,
+  createQuiz,
+  updateQuiz,
+  setQuizFavorite,
+  deleteQuiz,
+  saveQuizTree,
+}

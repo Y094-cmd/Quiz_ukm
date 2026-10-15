@@ -1,0 +1,259 @@
+import { requireClient, unwrap } from '../../lib/supabase.js'
+
+/**
+ * Lapisan data permainan.
+ *
+ * Seluruh keputusan penting diambil di database, bukan di sini:
+ *   - PIN dibuat dan dijamin unik oleh create_game_session()
+ *   - Peserta divalidasi oleh join_game_session()
+ *   - SKOR DIHITUNG oleh trigger score_answer() saat jawaban disimpan
+ *
+ * Klien hanya mengirim: sesi, pertanyaan, dan pilihan jawaban. Klien TIDAK
+ * pernah mengirim skor — nilai apa pun yang dikirim akan ditimpa server.
+ */
+
+/* --------------------------------- Host --------------------------------- */
+
+/** Membuat sesi permainan baru dari sebuah kuis. Mengembalikan PIN. */
+export async function createGameSession(quizId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('create_game_session', { p_quiz_id: quizId }))
+  const row = Array.isArray(rows) ? rows[0] : rows
+
+  if (!row) throw new Error('Sesi gagal dibuat.')
+
+  return { sessionId: row.session_id, pin: row.pin }
+}
+
+/**
+ * Memindahkan tahap permainan. Hanya host pemilik sesi yang boleh.
+ *
+ * Saat berpindah ke tahap 'question', server mencatat question_started_at
+ * memakai jam server — inilah acuan perhitungan kecepatan menjawab.
+ */
+export async function advanceSession(sessionId, status, questionIndex = null) {
+  const client = requireClient()
+
+  unwrap(
+    await client.rpc('advance_session', {
+      p_session_id: sessionId,
+      p_status: status,
+      p_question_idx: questionIndex,
+    })
+  )
+
+  return true
+}
+
+/** Papan peringkat, sudah diurutkan dan diberi nomor oleh server. */
+export async function getLeaderboard(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('get_leaderboard', { p_session_id: sessionId }))
+
+  return (rows || []).map((row) => ({
+    rank: row.rank_no,
+    id: row.player_id,
+    name: row.nickname,
+    score: row.score,
+  }))
+}
+
+/** Sebaran jawaban satu pertanyaan, untuk grafik di layar host. */
+export async function getAnswerDistribution(sessionId, questionId) {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client.rpc('get_answer_distribution', {
+      p_session_id: sessionId,
+      p_question_id: questionId,
+    })
+  )
+
+  return (rows || []).map((row) => ({
+    id: row.option_id,
+    orderIndex: row.order_index,
+    label: row.label,
+    correct: row.is_correct,
+    count: row.total,
+  }))
+}
+
+/** Data sesi. */
+export async function getSession(sessionId) {
+  const client = requireClient()
+
+  return unwrap(
+    await client
+      .from('game_sessions')
+      .select('id, pin, status, current_question_idx, question_started_at, quiz_id')
+      .eq('id', sessionId)
+      .single()
+  )
+}
+
+/** Daftar peserta pada sebuah sesi. */
+export async function listPlayers(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client
+      .from('game_players')
+      .select('id, nickname, score, joined_at')
+      .eq('session_id', sessionId)
+      .order('score', { ascending: false })
+  )
+
+  return (rows || []).map((row) => ({
+    id: row.id,
+    name: row.nickname,
+    score: row.score,
+    joinedAt: row.joined_at,
+  }))
+}
+
+/* -------------------------------- Peserta -------------------------------- */
+
+/**
+ * Bergabung ke sesi memakai PIN.
+ *
+ * Server yang memutuskan: PIN ada atau tidak, sesi masih di tahap lobi atau
+ * sudah berjalan, dan nama sudah dipakai peserta lain atau belum.
+ */
+export async function joinGameSession(pin, nickname) {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client.rpc('join_game_session', { p_pin: pin, p_nickname: nickname })
+  )
+  const row = Array.isArray(rows) ? rows[0] : rows
+
+  if (!row) throw new Error('Gagal bergabung ke sesi.')
+
+  return {
+    playerId: row.player_id,
+    sessionId: row.session_id,
+    quizTitle: row.quiz_title,
+  }
+}
+
+/**
+ * Mengirim jawaban.
+ *
+ * Yang dikembalikan adalah hasil PENILAIAN SERVER — bukan hitungan peramban.
+ */
+export async function submitAnswer({ sessionId, questionId, optionId = null, textAnswer = null }) {
+  const client = requireClient()
+
+  const rows = unwrap(
+    await client.rpc('submit_answer', {
+      p_session_id: sessionId,
+      p_question_id: questionId,
+      p_selected_option_id: optionId,
+      p_text_answer: textAnswer,
+    })
+  )
+
+  const row = Array.isArray(rows) ? rows[0] : rows
+
+  return {
+    correct: Boolean(row?.is_correct),
+    points: row?.points ?? 0,
+    responseMs: row?.response_ms ?? 0,
+  }
+}
+
+/** Skor peserta sendiri pada sebuah sesi. */
+export async function getMyPlayer(sessionId) {
+  const client = requireClient()
+
+  const { data: user } = await client.auth.getUser()
+  if (!user?.user?.id) return null
+
+  const rows = unwrap(
+    await client
+      .from('game_players')
+      .select('id, nickname, score')
+      .eq('session_id', sessionId)
+      .eq('auth_user_id', user.user.id)
+  )
+
+  const row = rows?.[0]
+  return row ? { id: row.id, name: row.nickname, score: row.score } : null
+}
+
+/**
+ * Soal yang sedang berjalan, untuk peserta.
+ *
+ * PENTING: jawaban benar SENGAJA TIDAK disertakan. Bila ikut terkirim, siapa
+ * pun dapat membukanya lewat Network tab dan kuis jadi tidak bermakna.
+ */
+export async function getCurrentQuestion(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('get_current_question', { p_session_id: sessionId }))
+  const row = Array.isArray(rows) ? rows[0] : rows
+
+  if (!row) return null
+
+  return {
+    id: row.question_id,
+    index: row.question_index,
+    total: row.total_questions,
+    text: row.prompt,
+    media: row.media_url,
+    time: row.time_limit,
+    type: row.question_type,
+    startedAt: row.started_at,
+    options: row.options || [],
+  }
+}
+
+/** Riwayat jawaban peserta sendiri pada sebuah sesi. */
+export async function getMyAnswers(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('get_my_answers', { p_session_id: sessionId }))
+
+  return (rows || []).map((row) => ({
+    questionId: row.question_id,
+    correct: row.is_correct,
+    points: row.points,
+    responseMs: row.response_ms,
+    answeredAt: row.answered_at,
+  }))
+}
+
+/**
+ * Papan peringkat untuk peserta.
+ * Berbeda dari getLeaderboard() milik host: fungsi ini memeriksa keanggotaan
+ * sesi, sehingga peserta tidak dapat membaca sesi orang lain.
+ */
+export async function getSessionLeaderboard(sessionId) {
+  const client = requireClient()
+
+  const rows = unwrap(await client.rpc('get_session_leaderboard', { p_session_id: sessionId }))
+
+  return (rows || []).map((row) => ({
+    rank: row.rank_no,
+    id: row.player_id,
+    name: row.nickname,
+    score: row.score,
+  }))
+}
+
+export default {
+  createGameSession,
+  advanceSession,
+  getLeaderboard,
+  getAnswerDistribution,
+  getSession,
+  listPlayers,
+  joinGameSession,
+  submitAnswer,
+  getMyPlayer,
+  getCurrentQuestion,
+  getMyAnswers,
+  getSessionLeaderboard,
+}

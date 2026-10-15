@@ -7,6 +7,7 @@ import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import LibraryPage from '../features/library/LibraryPage.jsx'
 import ReportsPage from '../features/reports/ReportsPage.jsx'
 import GroupsPage from '../features/groups/GroupsPage.jsx'
+import ProfilePage from '../features/profile/ProfilePage.jsx'
 import StudioPage from '../features/creator/StudioPage.jsx'
 import HostView from '../features/host/HostView.jsx'
 import PlayerView from '../features/player/PlayerView.jsx'
@@ -109,6 +110,16 @@ export const ROUTES = [
     group: 'aplikasi',
     layout: 'dev',
     element: GroupsPage,
+    protected: true,
+  },
+  {
+    id: 'profile',
+    path: 'profile',
+    label: 'Profil',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: ProfilePage,
+    protected: true,
   },
 
   /* ------------------------------ Permainan ------------------------------ */
