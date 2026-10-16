@@ -1,53 +1,56 @@
 -- ============================================================================
--- 0006 — Perbaikan dua fungsi inti permainan yang tidak dapat dijalankan
+-- 0006 — Perbaikan RPC inti + karakter peserta
 -- ============================================================================
 -- CARA PAKAI
 --   Supabase Dashboard -> SQL Editor -> tempel seluruh berkas ini -> Run.
---   Berkas ini idempoten (aman dijalankan ulang).
+--   Idempoten: aman dijalankan berulang kali.
+--
+-- ISI BERKAS INI
+--   A. Kolom `character_id` pada game_players  (isi migrasi 0005 yang belum dijalankan)
+--   B. create_game_session  — PIN tidak lagi ambigu
+--   C. join_game_session    — peserta dapat bergabung + karakter tersimpan
+--   D. get_leaderboard      — membawa karakter + memeriksa keanggotaan sesi
+--   E. get_session_leaderboard — membawa karakter
+--
+-- CATATAN
+--   Masalah "penyimpanan kuis gagal" TIDAK ditangani di sini. Sebabnya bukan
+--   STABLE/VOLATILE melainkan policy SELECT kuis yang membaca tabelnya sendiri;
+--   perbaikannya ada di 0007_perbaikan_policy_kuis.sql.
 --
 -- MASALAH YANG DIPERBAIKI
 -- -----------------------
--- Dua fungsi RPC inti GAGAL TOTAL saat dipanggil, dengan galat:
+-- 1) DUA RPC INTI GAGAL TOTAL saat dipanggil:
 --
---   42702  column reference "..." is ambiguous
---          It could refer to either a PL/pgSQL variable or a table column.
+--      42702  column reference "..." is ambiguous
+--             It could refer to either a PL/pgSQL variable or a table column.
 --
--- Akibatnya alur permainan tidak dapat berjalan sama sekali:
---   - Host View tidak dapat membuat sesi / menampilkan PIN
---   - Peserta tidak dapat bergabung dengan PIN
+--    Sebuah fungsi `returns table (...)` MENJADIKAN setiap nama kolom
+--    keluarannya sebagai VARIABEL di dalam badan fungsi. Bila nama itu sama
+--    dengan nama kolom tabel yang dipakai di badan fungsi, PostgreSQL menolak
+--    karena tidak bisa menentukan mana yang dimaksud.
 --
--- PENYEBAB
--- --------
--- Sebuah fungsi `returns table (...)` MENJADIKAN setiap nama kolom keluarannya
--- sebagai VARIABEL di dalam badan fungsi. Bila nama itu sama dengan nama kolom
--- tabel yang dipakai di dalam badan fungsi, PostgreSQL menolak karena tidak
--- bisa menentukan mana yang dimaksud.
+--      create_game_session -> kolom keluaran `pin` vs kolom game_sessions.pin
+--      join_game_session   -> kolom keluaran `session_id`
+--                             vs kolom game_players.session_id
 --
---   create_game_session  -> kolom keluaran `pin`   vs kolom game_sessions.pin
---                           dipakai di: where pin = v_pin
---
---   join_game_session    -> kolom keluaran `session_id`
---                           vs kolom game_players.session_id
---                           dipakai di: on conflict (session_id, auth_user_id)
---
--- Kedua galat baru muncul saat pernyataan yang bersangkutan benar-benar
--- dijalankan, sehingga tidak terlihat ketika skema pertama kali dibuat —
--- fungsinya berhasil dibuat, tetapi tidak pernah bisa dipanggil.
---
--- MENGAPA TIDAK MENGUBAH NAMA KOLOM KELUARAN
--- ------------------------------------------
--- Nama kolom keluaran menentukan nama kunci pada jawaban JSON yang diterima
--- aplikasi (`row.session_id`, `row.pin`, `row.player_id`). Mengubahnya akan
--- memaksa perubahan di sisi klien. Karena itu yang diperbaiki adalah cara
--- penulisannya di dalam badan fungsi.
---
--- Migrasi ini hanya menyentuh DUA fungsi di atas. Fungsi lain sudah memakai
--- rujukan berkolom-awalan (mis. `s.pin`, `p.session_id`) sehingga aman.
+--    Akibatnya Host View tidak dapat membuat sesi dan peserta tidak dapat
+--    bergabung. Galat ini baru muncul saat pernyataan benar-benar DIJALANKAN,
+--    sehingga tidak terlihat ketika skema pertama kali dibuat.
 -- ============================================================================
 
 
 -- ----------------------------------------------------------------------------
--- 1. create_game_session — PIN tidak lagi ambigu
+-- A. Kolom karakter peserta (isi migrasi 0005)
+-- ----------------------------------------------------------------------------
+alter table public.game_players
+  add column if not exists character_id text;
+
+comment on column public.game_players.character_id is
+  'Id karakter peserta (mis. rubah, panda). Null bila belum dipilih.';
+
+
+-- ----------------------------------------------------------------------------
+-- B. create_game_session — PIN tidak lagi ambigu
 -- ----------------------------------------------------------------------------
 -- Perbaikan: tabel diberi awalan `gs`, lalu kolomnya dirujuk sebagai `gs.pin`.
 -- Dengan begitu tidak ada lagi nama telanjang yang bisa ditafsirkan ganda.
@@ -92,17 +95,22 @@ $$;
 
 
 -- ----------------------------------------------------------------------------
--- 2. join_game_session — peserta dapat bergabung kembali
+-- C. join_game_session — peserta dapat bergabung, karakter tersimpan
 -- ----------------------------------------------------------------------------
--- Perbaikan: dipakai arahan `#variable_conflict use_column`.
+-- Versi lama hanya punya dua parameter, sehingga parameter karakter ditolak.
+-- Kedua versi dibuang lebih dulu supaya tidak ada fungsi tertinggal.
+drop function if exists public.join_game_session(text, text);
+drop function if exists public.join_game_session(text, text, text);
+
+-- Perbaikan ambiguitas: dipakai arahan `#variable_conflict use_column`.
 --
 -- Pada bagian `on conflict (session_id, auth_user_id)`, nama kolom TIDAK DAPAT
 -- diberi awalan tabel — PostgreSQL tidak mengizinkan nama berkolom-awalan di
 -- dalam daftar sasaran ON CONFLICT. Jadi satu-satunya jalan adalah memberi tahu
 -- plpgsql untuk memilih KOLOM saat sebuah nama bisa ditafsirkan ganda.
 --
--- Aman di sini karena di dalam fungsi ini tidak ada nama lain yang bertabrakan,
--- dan pada semua tempat yang bertabrakan memang kolom yang dimaksud.
+-- Aman di sini karena pada semua tempat yang bertabrakan memang kolom yang
+-- dimaksud.
 create or replace function public.join_game_session(
   p_pin text,
   p_nickname text,
@@ -161,18 +169,16 @@ $$;
 
 
 -- ----------------------------------------------------------------------------
--- 3. Pengerasan: get_leaderboard() kini memeriksa keanggotaan sesi
+-- D. get_leaderboard — membawa karakter + memeriksa keanggotaan sesi
 -- ----------------------------------------------------------------------------
--- Tidak wajib, tetapi disarankan.
---
--- Sebelumnya fungsi ini mengembalikan nama dan skor peserta SIAPA PUN yang
--- mengetahui id sesi. Id sesi memang berupa UUID yang sulit diduga, tetapi
--- halaman layar panggung (#/result, #/leaderboard, #/podium) menerima id sesi
--- dari alamat, sehingga id itu bisa muncul di riwayat peramban atau dibagikan.
---
--- Syaratnya disamakan dengan get_session_leaderboard(): pemanggil harus host
--- atau peserta pada sesi tersebut. Host View dan layar panggung tetap berjalan
--- karena keduanya dipakai oleh host pemilik sesi.
+-- DIBUANG LEBIH DULU karena jumlah kolom keluarannya bertambah. PostgreSQL
+-- menolak `create or replace` yang mengubah tipe hasil:
+--   ERROR 42P13 cannot change return type of existing function
+drop function if exists public.get_leaderboard(uuid);
+
+-- Selain membawa karakter, fungsi ini kini memeriksa bahwa pemanggil benar-benar
+-- host atau peserta sesi tersebut. Sebelumnya nama dan skor peserta dapat dibaca
+-- siapa pun yang mengetahui id sesi — dan id sesi muncul di alamat layar panggung.
 create or replace function public.get_leaderboard(p_session_id uuid)
 returns table (rank_no int, player_id uuid, nickname text, score int, character_id text)
 language sql
@@ -197,12 +203,40 @@ $$;
 
 
 -- ----------------------------------------------------------------------------
--- 4. Pemeriksaan
+-- E. get_session_leaderboard — membawa karakter
 -- ----------------------------------------------------------------------------
--- Setelah menjalankan berkas ini, kedua fungsi seharusnya dapat dipanggil.
--- Uji cepat dari SQL Editor (ganti <quiz-id> dengan id kuis milik Anda):
+drop function if exists public.get_session_leaderboard(uuid);
+
+create or replace function public.get_session_leaderboard(p_session_id uuid)
+returns table (rank_no int, player_id uuid, nickname text, score int, character_id text)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    (row_number() over (order by p.score desc, p.joined_at asc))::int,
+    p.id,
+    p.nickname,
+    p.score,
+    p.character_id
+  from public.game_players p
+  where p.session_id = p_session_id
+    and (
+      public.is_session_player(p_session_id, auth.uid())
+      or public.is_session_host(p_session_id, auth.uid())
+    )
+  order by p.score desc, p.joined_at asc;
+$$;
+
+
+-- ============================================================================
+-- SELESAI
+-- ============================================================================
+-- Pemeriksaan setelah menjalankan berkas ini (ganti <quiz-id> dengan id kuis
+-- milik Anda):
 --
 --   select * from public.create_game_session('<quiz-id>');
 --
--- Bila berhasil, hasilnya satu baris berisi session_id dan PIN 6 angka.
+-- Hasilnya harus satu baris berisi session_id dan PIN 6 angka.
 -- ============================================================================

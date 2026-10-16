@@ -1,6 +1,13 @@
 -- ============================================================================
 -- 0005 — Karakter peserta
 -- ============================================================================
+-- !!! JANGAN DIJALANKAN LAGI !!!
+-- Berkas ini sudah DIGANTIKAN SEPENUHNYA oleh 0006_perbaikan_rpc.sql.
+-- Menjalankannya kembali akan MERUSAK ulang join_game_session: definisi di
+-- berkas ini memakai `on conflict (session_id, auth_user_id)` yang ambigu
+-- dengan kolom keluaran fungsi, sehingga peserta tidak bisa bergabung lagi.
+-- Jalankan 0006 (dan 0007) saja.
+-- ============================================================================
 -- Menyimpan karakter yang dipakai tiap peserta, supaya layar host dapat
 -- menampilkan nama BESERTA karakternya di lobi dan ruang tunggu.
 --
