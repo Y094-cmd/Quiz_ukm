@@ -20,6 +20,7 @@ import {
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
 import useAsync from '../../lib/useAsync.js'
+import { useDisplayName } from '../../lib/auth.js'
 import { listMyGroups, listGroupMembers, createGroup as createGroupApi } from '../../data/api/groups.js'
 import toast from '../../components/ui/toast.js'
 
@@ -56,6 +57,7 @@ function formatTanggal(iso) {
 }
 
 export default function GroupsPage() {
+  const { name: userName } = useDisplayName()
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selected, setSelected] = useState(null)
@@ -116,7 +118,7 @@ export default function GroupsPage() {
           searchValue={search}
           onSearch={setSearch}
           onOpenMenu={() => setDrawerOpen(true)}
-          userName="Rani"
+          userName={userName}
         />
       }
     >

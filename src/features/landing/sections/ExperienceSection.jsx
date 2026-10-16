@@ -6,17 +6,16 @@ import LeaderboardList from '../../../components/game/LeaderboardList.jsx'
 import { CheckCircleIcon, RocketIcon, ScreenIcon } from '../../../components/common/Icons.jsx'
 
 /**
- * Contoh tampilan untuk halaman beranda.
+ * Contoh isi untuk pratinjau di landing.
  *
- * Data di sini SENGAJA hanya contoh tampilan (bukan hasil simulasi permainan):
- * halaman beranda harus tetap dapat dibuka oleh pengunjung yang belum punya
- * sesi sama sekali. Karena itu angkanya ditulis langsung di komponen ini,
- * bukan diambil dari berkas data palsu.
+ * Sengaja memakai penanda netral ("Peserta 1"), BUKAN nama orang. Sebelumnya
+ * pratinjau ini memakai nama orang sungguhan sehingga mudah disangka data
+ * pengguna, padahal hanya gambar contoh.
  */
 const CONTOH_PERINGKAT = [
-  { id: 'contoh-1', name: 'Rani', score: 4820, streak: 0 },
-  { id: 'contoh-2', name: 'Bagas', score: 4310, streak: 0 },
-  { id: 'contoh-3', name: 'Sinta', score: 3980, streak: 0 },
+  { id: 'contoh-1', name: 'Peserta 1', score: 4820 },
+  { id: 'contoh-2', name: 'Peserta 2', score: 4410 },
+  { id: 'contoh-3', name: 'Peserta 3', score: 3890 },
 ]
 
 /**
@@ -82,7 +81,7 @@ export default function ExperienceSection() {
 
             <div className="flex flex-1 flex-col gap-4 p-5">
               <div className="flex items-center justify-between rounded-panel border border-hairline bg-elevated px-4 py-3">
-                <span className="text-sm font-bold text-chalk">Rani</span>
+                <span className="text-sm font-bold text-chalk">Peserta 1</span>
                 <span className="font-mono text-sm font-bold text-accent-cyan">4.820</span>
               </div>
 

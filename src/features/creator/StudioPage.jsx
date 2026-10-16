@@ -53,6 +53,23 @@ const TYPE_LABEL = {
   isian: 'Isian singkat',
 }
 
+/**
+ * Menerjemahkan galat database menjadi pesan yang bisa dipahami pengajar.
+ *
+ * Galat Row Level Security terdengar seperti galat teknis
+ * ("new row violates row-level security policy for table \"quizzes\"") padahal
+ * hampir selalu artinya sederhana: pengguna belum masuk sebagai pengajar,
+ * sehingga belum boleh membuat kuis.
+ */
+function jelaskanGalat(pesan) {
+  const teks = String(pesan || '')
+  if (/row[- ]level security|rls|permission denied|not allowed/i.test(teks))
+    return 'Anda belum masuk sebagai pengajar, sehingga belum boleh membuat kuis. Masuk lebih dulu, lalu coba lagi.'
+  if (/failed to fetch|network/i.test(teks))
+    return 'Tidak dapat menghubungi server. Periksa koneksi internet Anda, lalu coba lagi.'
+  return teks || 'Kuis tidak dapat diambil dari server.'
+}
+
 const TYPE_OPTIONS = [
   { value: 'ganda', label: 'Pilihan ganda' },
   { value: 'benar-salah', label: 'Benar / Salah' },
@@ -530,7 +547,7 @@ export default function StudioPage({ params = {} }) {
         <div className="px-gutter py-10 lg:px-gutter-lg">
           <ErrorState
             title="Gagal memuat kuis"
-            description={error.message || 'Kuis tidak dapat diambil dari server.'}
+            description={jelaskanGalat(error.message)}
             onRetry={reload}
           />
         </div>

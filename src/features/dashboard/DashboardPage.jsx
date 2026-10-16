@@ -23,7 +23,7 @@ import {
   TrophyIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
-import { useAuthSession } from '../../lib/auth.js'
+import { useDisplayName } from '../../lib/auth.js'
 import { listMyQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
 import { listSessionSummaries, getReportOverview } from '../../data/api/reports.js'
 import toast from '../../components/ui/toast.js'
@@ -62,9 +62,7 @@ export default function DashboardPage() {
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
 
-  const { user } = useAuthSession()
-  const userName =
-    user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
+  const { name: userName } = useDisplayName()
 
   /*
    * Kuis dan laporan dimuat bersamaan. Laporan gagal TIDAK boleh memblokir

@@ -12,6 +12,7 @@ import IconButton from '../../components/ui/IconButton.jsx'
 import Tabs from '../../components/ui/Tabs.jsx'
 import { CloseIcon, PlayIcon, ReportsIcon, TargetIcon, ClockIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
+import { useDisplayName } from '../../lib/auth.js'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
 import { listSessionSummaries } from '../../data/api/reports.js'
@@ -53,6 +54,7 @@ function formatWaktu(iso) {
 }
 
 export default function ReportsPage() {
+  const { name: userName } = useDisplayName()
   const [range, setRange] = useState('7hari')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [detail, setDetail] = useState(null)
@@ -94,7 +96,7 @@ export default function ReportsPage() {
           title="Laporan"
           searchPlaceholder="Cari sesi kuis..."
           onOpenMenu={() => setDrawerOpen(true)}
-          userName="Rani"
+          userName={userName}
         />
       }
     >

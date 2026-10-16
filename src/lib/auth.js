@@ -190,6 +190,19 @@ export function useAuthSession() {
   return state
 }
 
+/**
+ * Nama tampilan pengguna yang sedang masuk.
+ *
+ * Sebelumnya beberapa halaman menulis nama lewat prop tetap (`userName="Rani"`)
+ * sehingga nama itu muncul untuk SIAPA PUN yang masuk — bukan data database,
+ * melainkan teks yang tertinggal di kode. Semua halaman kini memakai hook ini.
+ */
+export function useDisplayName() {
+  const { user, loading } = useAuthSession()
+  const nama = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
+  return { name: nama, loading }
+}
+
 /* ----------------------------- Penyedia aktif ----------------------------- */
 
 /**
@@ -281,6 +294,7 @@ export default {
   getEnabledProviders,
   simpanTujuanTertunda,
   ambilTujuanTertunda,
+  useDisplayName,
   useEnabledProviders,
   useAuthSession,
 }

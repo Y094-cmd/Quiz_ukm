@@ -14,6 +14,7 @@ import Tabs from '../../components/ui/Tabs.jsx'
 import { CloseIcon, LibraryIcon, PlusIcon } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { listReadableQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
+import { useDisplayName } from '../../lib/auth.js'
 import toast from '../../components/ui/toast.js'
 
 /**
@@ -40,6 +41,7 @@ function applyFilter(items, filterId) {
 }
 
 export default function LibraryPage() {
+  const { name: userName } = useDisplayName()
   const [filter, setFilter] = useState('semua')
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -87,7 +89,7 @@ export default function LibraryPage() {
           searchValue={search}
           onSearch={setSearch}
           onOpenMenu={() => setDrawerOpen(true)}
-          userName="Rani"
+          userName={userName}
         />
       }
     >

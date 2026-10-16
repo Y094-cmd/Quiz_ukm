@@ -43,3 +43,4 @@ pnpm-debug.log*
 # Berkas sementara
 *.tmp
 *.bak
+vite.config.js.timestamp-*
