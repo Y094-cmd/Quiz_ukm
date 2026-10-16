@@ -124,7 +124,50 @@ export async function getQuizWithQuestions(quizId) {
   }
 }
 
-/** Membuat kuis kosong milik pengguna yang sedang masuk. */
+/** Judul satu kuis saja — untuk layar yang hanya perlu menampilkannya. */
+export async function getQuizTitle(quizId) {
+  const client = requireClient()
+  const row = unwrap(await client.from('quizzes').select('title').eq('id', quizId).single())
+  return row.title
+}
+
+/**
+ * Id acak untuk baris baru.
+ *
+ * Dibuat di sisi klien supaya penyimpanan tidak perlu meminta barisnya
+ * dikembalikan server — lihat penjelasan di createQuiz().
+ */
+function buatId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const acak = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')
+  return `${acak()}${acak()}-${acak()}-4${acak().slice(1)}-a${acak().slice(1)}-${acak()}${acak()}${acak()}`
+}
+
+/**
+ * Membuat kuis kosong milik pengguna yang sedang masuk.
+ *
+ * MENGAPA ID DIBUAT DI SINI, BUKAN DIMINTA BALIK DARI SERVER
+ * ---------------------------------------------------------
+ * Versi sebelumnya memakai `.insert(...).select('id, title')`, yaitu meminta
+ * baris yang baru disimpan dikembalikan (RETURNING). Itu SELALU GAGAL dengan
+ * galat "new row violates row-level security policy for table quizzes",
+ * termasuk untuk pengajar yang sudah masuk — sehingga pengguna tanpa kuis
+ * sama sekali tidak bisa membuat kuis pertamanya dari Studio.
+ *
+ * Sebabnya halus. Policy SELECT pada `quizzes` memanggil fungsi bantu
+ * `can_read_quiz()`. Fungsi itu ditandai STABLE, sehingga memakai snapshot
+ * pada saat pernyataan dimulai — dan baris yang baru saja dimasukkan oleh
+ * pernyataan ITU SENDIRI belum ada di snapshot tersebut. PostgreSQL lalu
+ * menganggap baris baru itu tidak boleh dibaca dan membatalkan seluruh
+ * pernyataan.
+ *
+ * Tabel yang policy-nya membandingkan kolomnya sendiri (mis. `groups` memakai
+ * `owner_id = auth.uid()`) tidak terkena masalah ini. Jadi masalahnya khusus
+ * tabel kuis, dan satu-satunya jalan keluar dari sisi klien adalah tidak
+ * memakai RETURNING di sini.
+ */
 export async function createQuiz({ title = 'Kuis tanpa judul', description = '' } = {}) {
   const client = requireClient()
 
@@ -132,13 +175,11 @@ export async function createQuiz({ title = 'Kuis tanpa judul', description = '' 
   const ownerId = session?.user?.id
   if (!ownerId) throw new Error('Harus masuk terlebih dahulu untuk membuat kuis.')
 
-  return unwrap(
-    await client
-      .from('quizzes')
-      .insert({ owner_id: ownerId, title, description })
-      .select('id, title')
-      .single()
-  )
+  const id = buatId()
+
+  unwrap(await client.from('quizzes').insert({ id, owner_id: ownerId, title, description }))
+
+  return { id, title }
 }
 
 /** Memperbarui kolom kuis. */
@@ -257,6 +298,7 @@ export default {
   listMyQuizzes,
   listReadableQuizzes,
   getQuizWithQuestions,
+  getQuizTitle,
   createQuiz,
   updateQuiz,
   setQuizFavorite,

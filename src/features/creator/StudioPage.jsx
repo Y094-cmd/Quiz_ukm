@@ -58,13 +58,16 @@ const TYPE_LABEL = {
  *
  * Galat Row Level Security terdengar seperti galat teknis
  * ("new row violates row-level security policy for table \"quizzes\"") padahal
- * hampir selalu artinya sederhana: pengguna belum masuk sebagai pengajar,
- * sehingga belum boleh membuat kuis.
+ * artinya sederhana: server menolak karena pengguna yang sedang masuk tidak
+ * berhak atas data itu — biasanya karena belum masuk sebagai pengajar.
+ *
+ * Pesannya sengaja tidak memastikan satu sebab saja. Menyebut "Anda belum
+ * masuk" secara pasti akan menyesatkan bila pengguna sebenarnya sudah masuk.
  */
 function jelaskanGalat(pesan) {
   const teks = String(pesan || '')
   if (/row[- ]level security|rls|permission denied|not allowed/i.test(teks))
-    return 'Anda belum masuk sebagai pengajar, sehingga belum boleh membuat kuis. Masuk lebih dulu, lalu coba lagi.'
+    return 'Server menolak permintaan ini. Pastikan Anda sudah masuk sebagai pengajar, lalu coba lagi.'
   if (/failed to fetch|network/i.test(teks))
     return 'Tidak dapat menghubungi server. Periksa koneksi internet Anda, lalu coba lagi.'
   return teks || 'Kuis tidak dapat diambil dari server.'

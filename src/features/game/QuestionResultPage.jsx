@@ -1,14 +1,11 @@
-import { useMemo } from 'react'
-
 import StageLayout from '../../layouts/StageLayout.jsx'
 import StageTopBar, { StageControls } from '../../components/game/StageTopBar.jsx'
+import { StageLoading, StageError, StageNoSession } from '../../components/game/StageStates.jsx'
 import AnswerChart from '../../components/game/AnswerChart.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
-import ErrorState from '../../components/ui/ErrorState.jsx'
-import Spinner from '../../components/ui/Spinner.jsx'
 import StatTile from '../../components/game/StatTile.jsx'
 import {
   ArrowRightIcon,
@@ -18,147 +15,89 @@ import {
   TargetIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
-import useSessionResult, { sesiTersimpan } from '../../lib/useSessionResult.js'
-import { getAnswerDistribution, getQuestionStats } from '../../data/api/game.js'
+import { getStageResult } from '../../data/api/stage.js'
 
 /**
  * Halaman mandiri: hasil satu pertanyaan.
  *
- * SELURUHNYA DATA SUNGGUHAN dari Supabase. Tidak ada angka simulasi:
- *   - sebaran jawaban  -> get_answer_distribution()
- *   - jumlah benar     -> get_question_stats()  (dihitung di database)
- *   - daftar soal      -> list_session_questions()
+ * Menampilkan satu sesi yang ditunjuk lewat alamat:
+ *   #/result?session=<id sesi>&q=<nomor soal>
  *
- * Halaman ini dapat dibuka langsung lewat alamat:
- *   #/result?session=<uuid>&q=2
+ * Halaman ini hanya MEMBACA — tidak memindahkan tahap permainan. Untuk
+ * menjalankan sesi secara langsung, Host View yang dipakai; di sana tahapan
+ * berpindah sendiri dan peserta mengikuti lewat Realtime.
  *
- * Bila `session` tidak ada di alamat, sesi terakhir yang dimainkan dipakai,
- * sehingga tombol "Hasil soal" pada layar host selalu mendarat di tempat benar.
+ * Seluruh angka berasal dari server: sebaran jawaban dari RPC
+ * get_answer_distribution(), daftar peserta dari tabel game_players.
  */
-export default function QuestionResultPage({ params = {}, navigate }) {
-  const sessionId = params.session || sesiTersimpan()
-  const { loading: memuatSesi, error: galatSesi, detail, questions, players } =
-    useSessionResult(sessionId)
+export default function QuestionResultPage({ params = {} }) {
+  const sessionId = params.session || ''
+  const nomor = Number(params.q || 1)
 
-  const totalSoal = questions.length
+  const { loading, data, error, reload } = useAsync(
+    () => (sessionId ? getStageResult(sessionId, nomor) : Promise.resolve(null)),
+    [sessionId, nomor]
+  )
 
-  // Nomor soal dari alamat (?q=2 berarti soal ke-2). Dijaga tetap dalam rentang.
-  const nomorSoal = useMemo(() => {
-    const diminta = Math.max(1, Number(params.q || detail?.currentIndex + 1 || 1))
-    if (totalSoal === 0) return 1
-    return Math.min(diminta, totalSoal)
-  }, [params.q, detail, totalSoal])
+  if (!sessionId) return <StageNoSession />
+  if (loading) return <StageLoading />
+  if (error) return <StageError error={error} onRetry={reload} />
 
-  const soal = questions[nomorSoal - 1] || null
+  const { sesi, kuis, soal, nomor: urut, total, sebaran, jumlahPeserta } = data
 
-  /* Sebaran jawaban + ringkasan angka, keduanya dari server. */
-  const {
-    loading: memuatHasil,
-    data: hasil,
-    error: galatHasil,
-    reload: muatUlangHasil,
-  } = useAsync(async () => {
-    if (!sessionId || !soal) return null
+  const topbar = (
+    <StageTopBar pin={sesi.pin} quizTitle={kuis.title} participants={jumlahPeserta} />
+  )
 
-    const [distribution, stats] = await Promise.all([
-      getAnswerDistribution(sessionId, soal.id),
-      getQuestionStats(sessionId, soal.id).catch(() => null),
-    ])
-
-    return { distribution, stats }
-  }, [sessionId, soal?.id])
-
-  const distribution = hasil?.distribution || []
-  const stats = hasil?.stats
-  const totalJawaban = stats?.totalAnswers ?? 0
-  const jumlahBenar = stats?.correctAnswers ?? 0
-  const rataWaktu = stats?.averageMs ? (stats.averageMs / 1000).toFixed(1) : '0'
-
-  const jawabanBenar =
-    soal?.correctAnswer || distribution.find((item) => item.correct)?.label || ''
-
-  /* ------------------------------- Keadaan khas ------------------------------- */
-
-  if (memuatSesi) {
+  // Kuis tanpa pertanyaan: jelaskan keadaannya alih-alih menampilkan layar kosong.
+  if (!soal) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-canvas">
-        <Spinner size="lg" label="Memuat hasil soal" />
-      </div>
+      <StageLayout topbar={topbar}>
+        <div className="flex h-full items-center justify-center px-gutter">
+          <EmptyState
+            icon={LibraryIcon}
+            title="Kuis ini belum punya pertanyaan"
+            description="Tambahkan pertanyaan di Studio Kuis, lalu jalankan sesi baru dari Host View."
+            className="max-w-lg"
+          />
+        </div>
+      </StageLayout>
     )
   }
 
-  if (galatSesi) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
-        <ErrorState
-          title="Sesi tidak dapat dibuka"
-          description={galatSesi.message}
-          action={
-            <Button
-              variant="brand"
-              onClick={() => {
-                window.location.hash = '/host'
-              }}
-            >
-              Mulai sesi baru
-            </Button>
-          }
-          className="max-w-lg"
-        />
-      </div>
-    )
-  }
-
-  if (!sessionId || !soal) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-canvas px-gutter">
-        <EmptyState
-          icon={LibraryIcon}
-          title="Belum ada sesi yang berjalan"
-          description="Halaman ini menampilkan hasil satu soal dari sesi yang sedang berlangsung. Mulai sesi dulu di layar host."
-          action={
-            <Button
-              variant="brand"
-              onClick={() => {
-                window.location.hash = '/host'
-              }}
-            >
-              Buka layar host
-            </Button>
-          }
-          className="max-w-lg"
-        />
-      </div>
-    )
-  }
+  const totalJawaban = sebaran.reduce((jumlah, item) => jumlah + item.count, 0)
+  const jawabanBenar = sebaran
+    .filter((item) => item.correct)
+    .reduce((jumlah, item) => jumlah + item.count, 0)
+  const ketepatan = totalJawaban > 0 ? Math.round((jawabanBenar / totalJawaban) * 100) : 0
+  const teksBenar = soal.answers.find((answer) => answer.correct)?.text || soal.acceptedAnswer || '—'
+  const soalTerakhir = urut >= total
 
   return (
     <StageLayout
-      topbar={
-        <StageTopBar
-          pin={detail.pin}
-          quizTitle={detail.quizTitle}
-          participants={detail.participantCount}
-        />
-      }
+      topbar={topbar}
       controls={
-        <StageControls status={`Soal ${nomorSoal} dari ${totalSoal || '—'}`}>
+        <StageControls status={`Soal ${urut} dari ${total}`}>
           <Button
             size="sm"
             variant="secondary"
             onClick={() => {
-              window.location.hash = `/leaderboard?session=${sessionId}`
+              window.location.hash = `/leaderboard?session=${sesi.id}`
             }}
           >
             Peringkat
           </Button>
           <Button
             size="sm"
-            variant="brand"
-            leadingIcon={LibraryIcon}
-            onClick={() => (navigate ? navigate('host') : (window.location.hash = '/host'))}
+            variant="primary"
+            trailingIcon={ArrowRightIcon}
+            onClick={() => {
+              window.location.hash = soalTerakhir
+                ? `/podium?session=${sesi.id}`
+                : `/result?session=${sesi.id}&q=${urut + 1}`
+            }}
           >
-            Layar host
+            {soalTerakhir ? 'Podium' : 'Soal berikutnya'}
           </Button>
         </StageControls>
       }
@@ -166,80 +105,70 @@ export default function QuestionResultPage({ params = {}, navigate }) {
       <div className="absolute inset-0 cyber-grid opacity-50" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-glow-cyan" />
 
-      <div className="relative flex h-full flex-col gap-4 px-gutter py-5 lg:px-gutter-lg">
+      <div className="relative flex min-h-full flex-col gap-4 px-gutter py-5 lg:px-gutter-lg">
         {/* Soal + jawaban benar */}
         <div className="flex flex-col gap-3 rounded-card border border-hairline bg-surface px-6 py-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <p className="font-display text-lg font-bold leading-snug text-chalk sm:text-2xl">
-              {soal.text || 'Pertanyaan tanpa teks'}
+              {soal.text}
             </p>
           </div>
 
-          {jawabanBenar ? (
-            <div className="flex shrink-0 items-center gap-2">
-              <Badge tone="success" size="sm" dot>
-                Jawaban benar
-              </Badge>
-              <span className="text-sm font-extrabold text-success">{jawabanBenar}</span>
-            </div>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge tone="success" size="sm" dot>
+              Jawaban benar
+            </Badge>
+            <span className="text-sm font-extrabold text-success">{teksBenar}</span>
+          </div>
         </div>
 
         {/* Statistik ringkas */}
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile
             icon={GroupsIcon}
             tone="blue"
             label="Total jawaban"
             value={totalJawaban}
-            hint={`dari ${detail.participantCount} peserta`}
+            hint={`dari ${jumlahPeserta} peserta`}
           />
           <StatTile
             icon={TargetIcon}
             tone="success"
             label="Jawaban benar"
-            value={jumlahBenar}
-            hint={
-              totalJawaban > 0
-                ? `${Math.round((jumlahBenar / totalJawaban) * 100)}% dari total`
-                : 'belum ada jawaban'
-            }
+            value={jawabanBenar}
+            hint={`${ketepatan}% dari total`}
           />
           <StatTile
             icon={ClockIcon}
             tone="cyan"
-            label="Rata-rata waktu"
-            value={`${rataWaktu}s`}
-            hint={`dari ${soal.time} detik`}
+            label="Belum menjawab"
+            value={Math.max(0, jumlahPeserta - totalJawaban)}
+            hint={`batas waktu ${soal.time} detik`}
           />
         </div>
 
         {/* Grafik sebaran */}
-        <Card padding="lg" className="min-h-0 flex-1">
+        <Card padding="lg" className="flex min-h-[300px] flex-1 flex-col">
           <div className="mb-4 flex items-center gap-2">
             <h2 className="text-sm font-bold text-chalk">Sebaran jawaban</h2>
             <Badge tone="neutral" size="sm">
-              {distribution.length} pilihan
+              {sebaran.length} pilihan
             </Badge>
           </div>
 
-          {galatHasil ? (
-            <ErrorState
-              title="Gagal memuat sebaran"
-              description={galatHasil.message}
-              onRetry={muatUlangHasil}
-            />
-          ) : memuatHasil ? (
-            <div className="flex h-[calc(100%-2.5rem)] min-h-[220px] items-center justify-center">
-              <Spinner label="Menghitung sebaran" />
-            </div>
-          ) : distribution.length > 0 ? (
-            <div className="h-[calc(100%-2.5rem)] min-h-[220px]">
-              <AnswerChart items={distribution} />
-            </div>
+          {sebaran.length === 0 ? (
+            <p className="py-10 text-center text-sm text-chalk-faint">
+              Soal ini tidak punya pilihan jawaban.
+            </p>
           ) : (
-            <div className="flex h-[calc(100%-2.5rem)] min-h-[220px] items-center justify-center">
-              <p className="text-sm text-chalk-faint">Belum ada jawaban yang tercatat.</p>
+            /*
+             * Tinggi grafik ditentukan oleh flex (min-h-0 + flex-1), BUKAN
+             * persentase. Persentase tidak dapat dihitung pada induk yang
+             * tingginya berasal dari flex, sehingga batang grafik bisa runtuh
+             * menjadi nol.
+             */
+            <div className="min-h-0 flex-1">
+              <AnswerChart items={sebaran} />
             </div>
           )}
         </Card>

@@ -362,7 +362,12 @@ export default function ReportsPage() {
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  window.location.hash = '/podium'
+                  /*
+                   * Podium menampilkan satu sesi yang ditunjuk lewat alamat,
+                   * jadi id sesi ini harus ikut dikirim. Tanpa itu halaman
+                   * podium tidak tahu sesi mana yang dimaksud.
+                   */
+                  window.location.hash = `/podium?session=${detail.id}`
                 }}
               >
                 Lihat podium
