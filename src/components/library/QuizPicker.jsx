@@ -1,191 +1,110 @@
-import { useMemo, useState } from 'react'
-
-import Modal from '../ui/Modal.jsx'
-import Button from '../ui/Button.jsx'
 import Badge from '../ui/Badge.jsx'
+import Button from '../ui/Button.jsx'
 import EmptyState from '../ui/EmptyState.jsx'
-import ErrorState from '../ui/ErrorState.jsx'
-import Skeleton from '../ui/Skeleton.jsx'
-import {
-  LibraryIcon,
-  PlayIcon,
-  PlusIcon,
-  SearchIcon,
-  SlidersIcon,
-} from '../common/Icons.jsx'
-import { cn } from '../../lib/cn.js'
+import { CheckIcon, ChevronRightIcon, LibraryIcon, PlusIcon } from '../common/Icons.jsx'
 
 /**
- * Pemilih kuis.
+ * Daftar pilihan kuis, dipakai bersama oleh Studio dan Host View.
  *
- * MENGAPA KOMPONEN INI ADA
- * ------------------------
- * Sebelumnya Studio dan Host selalu memakai kuis PERTAMA dari daftar. Akibatnya
- * kuis kedua dan seterusnya tidak pernah bisa dibuka — pengguna terjebak pada
- * satu kuis saja tanpa cara berpindah.
+ * MENGAPA PERLU
+ * -------------
+ * Sebelumnya kedua halaman itu selalu memakai kuis PERTAMA milik pengguna,
+ * sehingga tidak ada cara mengerjakan atau menyunting kuis lain — dan tombol
+ * "Ubah"/"Mainkan" pada kartu kuis di Perpustakaan maupun Dasbor tidak
+ * membawa kuis mana yang dimaksud.
  *
- * Komponen ini menampilkan seluruh kuis milik pengguna dan mengembalikan kuis
- * yang dipilih lewat `onSelect`. Ia juga menandai kuis yang belum punya soal,
- * karena kuis seperti itu belum bisa dimainkan.
+ * Komponen ini menyajikan daftar kuis dengan jelas: judul, mata pelajaran,
+ * jumlah soal, dan status. Kuis yang sedang aktif ditandai.
  *
- * Daftar kuis DIKIRIM oleh pemanggil (bukan diambil sendiri) supaya pemanggil
- * dapat memuatnya sekali saja bersama data lain, dan agar komponen ini tetap
- * murni tampilan.
+ * Setiap baris adalah <button> supaya dapat dijangkau keyboard, bukan div
+ * yang diberi onClick.
  */
 export default function QuizPicker({
-  open,
-  onClose,
-  quizzes = [],
-  loading = false,
-  error = null,
-  onRetry,
-  currentId = null,
-  onSelect,
+  items = [],
+  activeId = null,
+  onPick,
+  actionLabel = 'Pilih',
+  emptyTitle = 'Belum ada kuis',
+  emptyDescription = 'Buat kuis pertama Anda, lalu tambahkan pertanyaan di Studio.',
   onCreate,
-  title = 'Pilih kuis',
-  description = 'Kuis yang dipilih akan dibuka di layar ini.',
+  createLabel = 'Buat kuis baru',
+  className = '',
 }) {
-  const [search, setSearch] = useState('')
-
-  const visible = useMemo(() => {
-    const keyword = search.trim().toLowerCase()
-    if (!keyword) return quizzes
-    return quizzes.filter(
-      (quiz) =>
-        quiz.title.toLowerCase().includes(keyword) ||
-        (quiz.subject || '').toLowerCase().includes(keyword)
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        icon={LibraryIcon}
+        title={emptyTitle}
+        description={emptyDescription}
+        action={
+          onCreate ? (
+            <Button variant="brand" leadingIcon={PlusIcon} onClick={onCreate}>
+              {createLabel}
+            </Button>
+          ) : null
+        }
+        className={className}
+      />
     )
-  }, [quizzes, search])
-
-  const bisaDimainkan = (quiz) => (quiz.questionCount || 0) > 0
+  }
 
   return (
-    <Modal open={open} onClose={onClose} title={title} description={description} size="lg">
-      <div className="flex flex-col gap-4">
-        {quizzes.length > 4 ? (
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-chalk-faint" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari judul atau mata pelajaran..."
-              aria-label="Cari kuis"
-              className="h-11 w-full rounded-panel border border-hairline bg-surface-soft pl-10 pr-4
-                text-sm font-semibold text-chalk placeholder:text-chalk-faint
-                focus:border-accent-blue focus:outline-none focus:ring-2 focus:ring-accent-blue/45"
-            />
-          </div>
-        ) : null}
+    <div className={className}>
+      <ul className="flex flex-col gap-2">
+        {items.map((quiz) => {
+          const aktif = quiz.id === activeId
 
-        {error ? (
-          <ErrorState
-            title="Gagal memuat daftar kuis"
-            description={error.message || 'Daftar kuis tidak dapat diambil.'}
-            onRetry={onRetry}
-          />
-        ) : loading ? (
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <Skeleton.Block key={index} className="h-[68px] w-full" />
-            ))}
-          </div>
-        ) : visible.length === 0 ? (
-          <EmptyState
-            icon={LibraryIcon}
-            title={search.trim() ? 'Kuis tidak ditemukan' : 'Belum ada kuis'}
-            description={
-              search.trim()
-                ? `Tidak ada kuis yang cocok dengan "${search}".`
-                : 'Buat kuis pertama Anda, lalu kembali ke sini untuk memainkannya.'
-            }
-            action={
-              onCreate ? (
-                <Button variant="brand" leadingIcon={PlusIcon} onClick={onCreate}>
-                  Buat kuis baru
-                </Button>
-              ) : null
-            }
-          />
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {visible.map((quiz) => {
-              const siap = bisaDimainkan(quiz)
-              const aktif = quiz.id === currentId
+          return (
+            <li key={quiz.id}>
+              <button
+                type="button"
+                onClick={() => onPick?.(quiz)}
+                aria-current={aktif ? 'true' : undefined}
+                className={
+                  'flex w-full items-center gap-3 rounded-panel border px-4 py-3 text-left transition-colors ' +
+                  (aktif
+                    ? 'border-accent-blue/60 bg-accent-blue/10'
+                    : 'border-hairline bg-surface-soft hover:border-hairline-strong hover:bg-white/5')
+                }
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-chalk">{quiz.title}</span>
 
-              return (
-                <li key={quiz.id}>
-                  <button
-                    type="button"
-                    disabled={!siap}
-                    onClick={() => onSelect?.(quiz)}
-                    aria-current={aktif ? 'true' : undefined}
-                    className={cn(
-                      'flex w-full items-center gap-4 rounded-panel border px-4 py-3 text-left transition-all',
-                      !siap && 'cursor-not-allowed opacity-50',
-                      aktif
-                        ? 'border-accent-cyan/50 bg-accent-cyan/10'
-                        : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-surface-soft'
-                    )}
-                  >
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-surface-soft">
-                      <SlidersIcon className="h-4 w-4 text-chalk-mute" />
-                    </span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-chalk-mute">
+                    <span>{quiz.questionCount} soal</span>
+                    {quiz.subject ? <span>{quiz.subject}</span> : null}
+                    <span>{quiz.plays ?? 0} kali dimainkan</span>
+                  </span>
+                </span>
 
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold text-chalk">
-                        {quiz.title}
-                      </span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-chalk-faint">
-                        <span>{quiz.questionCount} soal</span>
-                        {quiz.subject ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{quiz.subject}</span>
-                          </>
-                        ) : null}
-                        {quiz.plays > 0 ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{quiz.plays} kali dimainkan</span>
-                          </>
-                        ) : null}
-                      </span>
-                    </span>
+                <Badge tone={quiz.status === 'aktif' ? 'success' : 'neutral'} size="sm">
+                  {quiz.status === 'aktif' ? 'Aktif' : 'Draf'}
+                </Badge>
 
-                    {!siap ? (
-                      <Badge tone="warning" size="sm" className="shrink-0">
-                        Belum ada soal
-                      </Badge>
-                    ) : aktif ? (
-                      <Badge tone="cyan" size="sm" className="shrink-0">
-                        Sedang dibuka
-                      </Badge>
-                    ) : (
-                      <Badge tone={quiz.status === 'aktif' ? 'success' : 'neutral'} size="sm" className="shrink-0">
-                        {quiz.status === 'aktif' ? 'Aktif' : 'Draf'}
-                      </Badge>
-                    )}
+                {aktif ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-accent-blue">
+                    <CheckIcon className="h-4 w-4" />
+                    Sedang dibuka
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-chalk-mute">
+                    {actionLabel}
+                    <ChevronRightIcon className="h-4 w-4" />
+                  </span>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
 
-                    <PlayIcon className="hidden h-4 w-4 shrink-0 text-chalk-faint sm:block" />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-
-        {onCreate ? (
-          <div className="flex flex-col gap-2 border-t border-hairline pt-4">
-            <p className="text-xs font-semibold text-chalk-faint">
-              Kuis harus punya minimal satu soal agar bisa dimainkan.
-            </p>
-            <Button variant="ghost" full leadingIcon={PlusIcon} onClick={onCreate}>
-              Buat kuis baru
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </Modal>
+      {onCreate ? (
+        <div className="mt-4 flex justify-center border-t border-hairline pt-4">
+          <Button variant="secondary" leadingIcon={PlusIcon} onClick={onCreate}>
+            {createLabel}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   )
 }

@@ -81,7 +81,7 @@ export default function LibraryPage() {
 
   return (
     <AppLayout
-      sidebar={<SideNav active="library" onCreate={() => { window.location.hash = '/studio' }} />}
+      sidebar={<SideNav active="library" onCreate={() => { window.location.hash = '/studio?baru=1' }} />}
       topbar={
         <TopBar
           title="Perpustakaan Kuis"
@@ -110,7 +110,7 @@ export default function LibraryPage() {
             variant="brand"
             leadingIcon={PlusIcon}
             onClick={() => {
-              window.location.hash = '/studio'
+              window.location.hash = '/studio?baru=1'
             }}
           >
             Buat kuis baru
@@ -164,7 +164,7 @@ export default function LibraryPage() {
                   variant="brand"
                   leadingIcon={PlusIcon}
                   onClick={() => {
-                    window.location.hash = '/studio'
+                    window.location.hash = '/studio?baru=1'
                   }}
                 >
                   Buat kuis
@@ -189,12 +189,10 @@ export default function LibraryPage() {
                   key={quiz.id}
                   quiz={quiz}
                   onToggleFavorite={toggleFavorite}
-                  onHost={() => {
-                    // Id kuis diteruskan lewat hash agar Host View langsung
-                    // membuka kuis yang diklik, bukan kuis pertama.
+                  onHost={(quiz) => {
                     window.location.hash = `/host?quiz=${quiz.id}`
                   }}
-                  onEdit={() => {
+                  onEdit={(quiz) => {
                     window.location.hash = `/studio?quiz=${quiz.id}`
                   }}
                 />
