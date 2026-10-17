@@ -26,9 +26,12 @@ import {
   GroupsIcon,
   LockIcon,
   PlayIcon,
+  ScreenIcon,
   SlidersIcon,
+  SpeakerIcon,
   TrophyIcon,
 } from '../../components/common/Icons.jsx'
+import { mulaiMusikLobi, hentikanMusikLobi } from '../../lib/musikLobi.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import useAsync from '../../lib/useAsync.js'
 import useGameChannel from '../../lib/useGameChannel.js'
@@ -175,6 +178,16 @@ export default function HostView({ params = {} }) {
   /* Pesan bila kolom prefs belum ada (SQL migrasi belum dijalankan di Supabase). */
   const [peringatanPrefs, setPeringatanPrefs] = useState('')
 
+  /*
+   * Musik lobi — pilihan menetap di peramban host; lagu sendiri dihidupkan
+   * saat lobi terbuka (lihat efek di bawah) dan mau-maunya melirik bila
+   * peramban mengizinkan pemutaran.
+   */
+  const [musikAktif, setMusikAktif] = useState(() => bacaPengaturanHost().musikLobi || false)
+
+  /* Mode kartu besar (gaya gambar 9): QR + PIN raksasa untuk proyektor. */
+  const [posterAktif, setPosterAktif] = useState(false)
+
   /* Laporkan bila lobi terkunci lewat topbar. */
 
   const stage = STAGES[stageIndex].id
@@ -252,8 +265,24 @@ export default function HostView({ params = {} }) {
 
   /* Pengaturan lapis 1: tersimpan bagi sesi berikutnya. */
   useEffect(() => {
-    simpanPengaturanHost({ acakSoal, waktuTanpaBatas })
-  }, [acakSoal, waktuTanpaBatas])
+    simpanPengaturanHost({ acakSoal, waktuTanpaBatas, musikLobi: musikAktif })
+  }, [acakSoal, waktuTanpaBatas, musikAktif])
+
+  /*
+   * Musik mengikuti pilihan + tampilan: hanya bunyi saat LOBI BENAR-BENAR
+   * tampil. Penting: stage 'lobby' juga aktif di layar pemilihan mode
+   * (sebelum sesi dibuat), jadi kondisi harus memeriksa kuisTerpilih.
+   */
+  useEffect(() => {
+    if (kuisTerpilih && stage === 'lobby' && musikAktif) mulaiMusikLobi()
+    else hentikanMusikLobi()
+    return undefined
+  }, [kuisTerpilih, stage, musikAktif])
+
+  /* Kartu besar hanya untuk lobi — tutup sendiri saat sesi berjalan. */
+  useEffect(() => {
+    if (stage !== 'lobby') setPosterAktif(false)
+  }, [stage])
 
   /* Pengaturan lapis 2: prefs dikirim ke sesi (konsumsi halaman peserta). */
   useEffect(() => {
@@ -664,6 +693,18 @@ export default function HostView({ params = {} }) {
         ) : null}
 
         <p className="mt-1 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
+          Umum
+        </p>
+
+        <Switch
+          id="host-musik"
+          checked={musikAktif}
+          onChange={setMusikAktif}
+          label="Musik lobi"
+          description="Lagu latar lembut selama ruang tunggu — dihidupkan di perangkat host."
+        />
+
+        <p className="mt-1 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
           Perangkat peserta
         </p>
 
@@ -718,7 +759,6 @@ export default function HostView({ params = {} }) {
         </p>
 
         {[
-          ['Musik lobi', 'Tema musik ruang tunggu.'],
           ['Acak urutan jawaban', 'Pilihan jawaban ditukar pada semua perangkat.'],
           ['Reaksi', 'Sorakan dan reaksi di layar lobi.'],
           ['Atur waktu otomatis', 'Layar soal berpindah sendiri saat semua jawab.'],
@@ -1110,13 +1150,28 @@ export default function HostView({ params = {} }) {
                   {presenceCount} terhubung
                 </span>
 
-                <IconButton
-                  icon={SlidersIcon}
-                  label="Pengaturan permainan"
-                  size="sm"
-                  className="ml-auto"
-                  onClick={() => setHostSettingsOpen(true)}
-                />
+                <div className="ml-auto flex items-center gap-1.5">
+                  <IconButton
+                    icon={(props) => <SpeakerIcon {...props} dentang={musikAktif} />}
+                    label={musikAktif ? 'Matikan musik lobi' : 'Nyalakan musik lobi'}
+                    size="sm"
+                    onClick={() => setMusikAktif((nilai) => !nilai)}
+                  />
+
+                  <IconButton
+                    icon={ScreenIcon}
+                    label="Tampilkan kartu besar untuk proyektor"
+                    size="sm"
+                    onClick={() => setPosterAktif(true)}
+                  />
+
+                  <IconButton
+                    icon={SlidersIcon}
+                    label="Pengaturan permainan"
+                    size="sm"
+                    onClick={() => setHostSettingsOpen(true)}
+                  />
+                </div>
               </div>
 
               {players.length === 0 ? (
@@ -1317,6 +1372,73 @@ export default function HostView({ params = {} }) {
           </div>
         ) : null}
       </div>
+
+        {/* ----------------- Mode poster: kartu QR & PIN raksasa ----------------- */}
+        {stage === 'lobby' && posterAktif ? (
+          <div
+            role="dialog"
+            aria-label="Kartu besar untuk proyektor"
+            className="fixed inset-0 z-modal overflow-y-auto bg-canvas"
+          >
+            <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
+
+            <div className="relative mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-5 px-gutter py-8 text-center">
+              <IconButton
+                icon={CloseIcon}
+                label="Tutup kartu besar"
+                variant="solid"
+                size="sm"
+                className="absolute left-3 top-3"
+                onClick={() => setPosterAktif(false)}
+              />
+
+              <h2 className="font-display text-3xl font-bold tracking-tight text-chalk sm:text-5xl">
+                Scan untuk bergabung
+              </h2>
+
+              <div className="w-[min(78vw,380px)] rounded-panel bg-white p-4 shadow-lift sm:p-6">
+                <QRCodeCanvas
+                  value={`${window.location.origin}/#/join`}
+                  size={512}
+                  /* style menimpa lebar bawaan (inline) — kanvas menyusut ke kartu */
+                  style={{ width: '100%', height: 'auto' }}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#0B0F19"
+                  aria-label="Kode QR besar untuk bergabung"
+                />
+              </div>
+
+              <p className="text-sm font-bold text-chalk-soft sm:text-lg">
+                Buka{' '}
+                <span className="font-mono text-chalk">{window.location.host}/#/join</span>
+              </p>
+
+              <p className="text-pin font-mono font-black leading-none text-accent-cyan text-[clamp(2.75rem,13vw,6.5rem)]">
+                {pin?.slice(0, 3)} {pin?.slice(3)}
+              </p>
+
+              <Badge tone={players.length > 0 ? 'success' : 'warning'} dot>
+                {players.length > 0
+                  ? `${players.length} peserta sudah masuk`
+                  : 'Menunggu peserta…'}
+              </Badge>
+
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  variant="brand"
+                  size="lg"
+                  leadingIcon={PlayIcon}
+                  disabled={players.length === 0}
+                  onClick={mulaiPermainan}
+                >
+                  Mulai permainan
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
       {/* ------------------------ Modal pengaturan permainan ------------------------ */}
       {modalPengaturan}

@@ -319,6 +319,26 @@ export function FullscreenIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+/** Pengeras suara: `dentang` = sedang berbunyi, `diam` = bisu. */
+export function SpeakerIcon({ className = 'w-5 h-5', dentang = true }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M11 5L6.5 9H3.5v6h3L11 19V5z" />
+      {dentang ? (
+        <>
+          <path d="M14.5 9.5a3.6 3.6 0 010 5" />
+          <path d="M17 7.5a7 7 0 010 9" />
+        </>
+      ) : (
+        <>
+          <path d="M15.5 9.5L21 15" />
+          <path d="M21 9.5L15.5 15" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 export function LibraryIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...base}>
