@@ -1,11 +1,12 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import AuthShell from './AuthShell.jsx'
 import StepSignUpOptions from './steps/StepSignUpOptions.jsx'
 import StepUserType from './steps/StepUserType.jsx'
 import StepWorkplace from './steps/StepWorkplace.jsx'
 import StepDone from './steps/StepDone.jsx'
+import StepSukses from './steps/StepSukses.jsx'
 import { stepMeta } from './stepsData.js'
-import { signUpWithEmail, signInWithGoogle } from '../../lib/auth.js'
+import { signUpWithEmail, signInWithGoogle, useAuthSession } from '../../lib/auth.js'
 import toast from '../../components/ui/toast.js'
 
 const initialData = {
@@ -33,39 +34,58 @@ export default function RegisterWizard({ onExit }) {
   const [stack, setStack] = useState(['options'])
   const [data, setData] = useState(initialData)
   const [busy, setBusy] = useState(false)
+  const { user, loading } = useAuthSession()
 
   /**
-   * Membuat akun SUNGGUHAN di Supabase, lalu mengarahkan ke halaman masuk.
+   * Membuat akun SUNGGUHAN di Supabase, lalu menampilkan langkah sukses.
    *
-   * Sebelumnya langkah ini hanya berpindah halaman tanpa membuat akun apa pun.
-   * Sekarang pilihan peran dan tempat pemakaian disimpan sebagai metadata
-   * pengguna, sehingga profil dapat mengisinya otomatis.
+   * Bug lama: pengguna dilempar begitu ke halaman MASUK hanya dengan toast.
+   * Bila proyek membutuhkan konfirmasi email, dia tampak "terdampar" —
+   * tidak jelas bahwa akunnya sudah jadi dan tinggal menunggu email. Kini:
+   *   - Bila Supabase langsung memberikan sesi (proyek auto-confirm), pengguna
+   *     dibawa ke dasbor tembus.
+   *   - Bila tidak, langkah "Cek email Anda" menjelaskan langkahnya dengan
+   *     tepat, dan BARU setelah itu tombol menuju halaman masuk.
    */
   const finishSignUp = useCallback(async () => {
     setBusy(true)
     try {
-      await signUpWithEmail(data.email, data.password, {
+      const hasil = await signUpWithEmail(data.email, data.password, {
         display_name: data.email.split('@')[0],
         role: data.userType,
         workplace: data.workplace,
       })
 
-      toast.success(
-        'Akun dibuat',
-        'Kami mengirim email konfirmasi. Buka tautannya sebelum masuk.'
-      )
+      if (hasil?.session) {
+        /* Proyek dikonfigurasi tanpa konfirmasi email — sesi sudah aktif. */
+        toast.success('Akun dibuat', 'Langsung masuk ke dasbor Anda.')
+        window.location.hash = '/dashboard'
+        return
+      }
 
-      if (typeof onExit === 'function') onExit()
-      else window.location.hash = '/login'
+      toast.success('Akun dibuat', 'Kami mengirim email konfirmasi. Buka tautannya sebelum masuk.')
+      setStack((prev) => [...prev, 'selesai-sukses'])
     } catch (issue) {
       toast.error('Gagal mendaftar', issue.message)
     } finally {
       setBusy(false)
     }
-  }, [data, onExit])
+  }, [data])
 
   const current = stack[stack.length - 1]
   const meta = stepMeta[current]
+
+  /*
+   * Bila pengguna SUDAH masuk dengan akun nyata, halaman daftar tidak ada
+   * gunanya — langsung dasbor. Ini yang menyelamatkan perputaran tombol
+   * mundur peramban: dari dasbor → masuk → (kembali) kembali ke dasbor yang
+   * sama, bukan ke lembar daftar yang membingungkan.
+   * Pengguna ANONIM (peserta sedang bergabung) TIDAK diarahkan — dia memang
+   * boleh mendaftar akun saat sesi masih tersimpan.
+   */
+  useEffect(() => {
+    if (!loading && user && !user.is_anonymous) window.location.hash = '/dashboard'
+  }, [loading, user])
 
   const patch = useCallback((values) => {
     setData((prev) => ({ ...prev, ...values }))
@@ -129,6 +149,16 @@ export default function RegisterWizard({ onExit }) {
 
       {current === 'done' ? (
         <StepDone data={data} onFinish={finishSignUp} busy={busy} />
+      ) : null}
+
+      {current === 'selesai-sukses' ? (
+        <StepSukses
+          email={data.email}
+          onLanjutMasuk={() => {
+            if (typeof onExit === 'function') onExit()
+            else window.location.hash = '/login'
+          }}
+        />
       ) : null}
     </AuthShell>
   )

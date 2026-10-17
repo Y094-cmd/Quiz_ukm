@@ -1,16 +1,15 @@
-import Badge from '../../../components/ui/Badge.jsx'
 import Button from '../../../components/ui/Button.jsx'
 import Card from '../../../components/ui/Card.jsx'
 import { CheckCircleIcon, RocketIcon } from '../../../components/common/Icons.jsx'
 import { userTypes, workplaces } from '../stepsData.js'
 
 /**
- * Layar penutup wizard.
+ * Layar penutup wizard — ringkasan sebelum akun sungguhan dibuat.
  *
- * CATATAN SIMULASI
- * ----------------
- * Akun belum benar-benar dibuat. Halaman ini hanya merangkum pilihan pengguna
- * dan menegaskan bahwa tidak ada data yang dikirim ke server.
+ * CATATAN SIMULASI sudah dihapus: menekan tombol "Buat akun saya" BENAR-BENAR
+ * membuat akun di Supabase Auth (sejak autentikasi nyata dipasang). Teks lama
+ * yang mengatakan "tidak ada data yang dikirim" menyesatkan dan bertentangan
+ * dengan perilaku saat ini.
  */
 export default function StepDone({ data, onFinish, busy = false }) {
   const role = userTypes.find((item) => item.id === data.userType)
@@ -30,10 +29,10 @@ export default function StepDone({ data, onFinish, busy = false }) {
         </span>
 
         <h1 className="font-display text-xl font-bold tracking-tight text-chalk">
-          Selamat datang di CodeLabz Quiz!
+          Semua siap — satu langkah lagi
         </h1>
         <p className="text-sm text-chalk-mute">
-          Akun Anda siap. Ini masih simulasi lokal — tidak ada data yang dikirim ke mana pun.
+          Tekan tombol di bawah untuk membuat akun Anda sungguhan di server CodeLabz.
         </p>
       </div>
 
@@ -47,10 +46,6 @@ export default function StepDone({ data, onFinish, busy = false }) {
           ))}
         </dl>
       </Card>
-
-      <Badge tone="cyan" dot className="self-center">
-        Autentikasi sungguhan menyusul pada Phase 6
-      </Badge>
 
       <Button
         variant="brand"

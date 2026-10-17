@@ -78,6 +78,20 @@ export async function updateMyProfile(patch) {
 
   if (Object.keys(payload).length === 0) return null
 
+  /*
+   * SINKRON DUA SISI — metadata sesi adalah sapaan cepat (dibaca tanpa
+   * menunggu jaringan di dasbor), tabel profiles adalah data profil tetap.
+   * Bila hanya tabel yang diperbarui, dua halaman menampilkan dua nama
+   * berbeda (itulah bug "dasbor menyapa nama lain" yang pernah dilapor).
+   */
+  if (payload.display_name) {
+    try {
+      await client.auth.updateUser({ data: { display_name: payload.display_name } })
+    } catch {
+      /* Gagal membarui metadata tidak membatalkan penyimpanan profil. */
+    }
+  }
+
   return unwrap(
     await client.from('profiles').update(payload).eq('id', user.id).select('id').single()
   )

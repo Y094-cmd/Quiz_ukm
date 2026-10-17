@@ -193,13 +193,50 @@ export function useAuthSession() {
 /**
  * Nama tampilan pengguna yang sedang masuk.
  *
- * Sebelumnya beberapa halaman menulis nama lewat prop tetap (`userName="Rani"`)
- * sehingga nama itu muncul untuk SIAPA PUN yang masuk — bukan data database,
- * melainkan teks yang tertinggal di kode. Semua halaman kini memakai hook ini.
+ * SEJARAH BUG "SAPAAN PAKAI NAMA LAIN"
+ * ------------------------------------
+ * Halaman Profil menyimpan nama ke TABEL `profiles`, tetapi sapaan dasbor
+ * membaca METADATA SESI (`user_metadata.display_name`) yang disalin dari
+ * email saat mendaftar dan TIDAK PERNAH berubah lagi. Akibatnya pengguna
+ * yang mengganti namanya melihat dua nama berbeda di halaman yang berbeda.
+ *
+ * Perbaikan dua arah:
+ *   1. updateMyProfile() kini ikut membarui metadata sesi (lihat profile.js).
+ *   2. Hook ini membenarkan dirinya dari tabel profiles — menutup akun yang
+ *      sudah mengganti nama SEBELUM perbaikan ini ada.
  */
 export function useDisplayName() {
   const { user, loading } = useAuthSession()
-  const nama = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
+
+  /* Nama cepat dari sesi — tampil seketika tanpa menunggu jaringan. */
+  const fallback = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
+
+  const [dariProfil, setDariProfil] = useState(null)
+
+  useEffect(() => {
+    let aktif = true
+    setDariProfil(null)
+
+    if (!user || user.is_anonymous || !supabase) return undefined
+
+    supabase
+      .from('profiles')
+      .select('display_name')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (aktif && data?.display_name) setDariProfil(data.display_name)
+      })
+      .catch(() => {
+        /* Data fallback metadata cukup dipakai bila pembacaan gagal. */
+      })
+
+    return () => {
+      aktif = false
+    }
+  }, [user?.id])
+
+  const nama = dariProfil || fallback
   return { name: nama, loading }
 }
 

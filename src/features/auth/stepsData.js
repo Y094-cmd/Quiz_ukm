@@ -37,4 +37,8 @@ export const stepMeta = {
     heading: 'Selamat datang di CodeLabz Quiz!',
     width: 'max-w-[460px]',
   },
+  'selesai-sukses': {
+    heading: 'Cek email Anda',
+    width: 'max-w-[460px]',
+  },
 }

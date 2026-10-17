@@ -6,12 +6,11 @@ import Card from '../../components/ui/Card.jsx'
 import Input from '../../components/ui/Input.jsx'
 import BrandLoader from '../../components/common/BrandLoader.jsx'
 import AnswerTile from '../../components/game/AnswerTile.jsx'
+import AnswerChart from '../../components/game/AnswerChart.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
-import { CheckCircleIcon, CloseIcon, EyeOffIcon, TrophyIcon } from '../../components/common/Icons.jsx'
+import { EyeOffIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import { findCharacter } from '../../data/mock/charactersMock.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
-import GameAvatar from '../../components/character/GameAvatar.jsx'
-import { lapisanAda, folderDari } from '../../components/character/lapisanKarakter.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 import { bacaSesiPeserta, hapusSesiPeserta } from '../../lib/pesertaSesi.js'
 import {
@@ -20,6 +19,7 @@ import {
   getMyPlayer,
   getMyAnswers,
   getSessionLeaderboard,
+  getAnswerDistribution,
   getSession,
 } from '../../data/api/game.js'
 import toast from '../../components/ui/toast.js'
@@ -41,6 +41,12 @@ const STAGE = {
   menunggu: 'menunggu',
   question: 'question',
   feedback: 'feedback',
+  /* Layar sebaran: host menampilkan hasil satu soal (jumlah pemilih tiap
+   * jawaban + mana yang benar). Peserta hanya MELIHAT — host yang lanjut. */
+  sebaran: 'sebaran',
+  /* Layar peringkat sementara di perangkat peserta (tujuan: main tanpa
+   * proyektor). Tidak ada tombol apa pun — perpindahan tetap milik host. */
+  peringkat: 'peringkat',
   finished: 'finished',
 }
 
@@ -83,11 +89,17 @@ export default function PlayerView({ navigate }) {
   const [lastResult, setLastResult] = useState(null)
   const [score, setScore] = useState(0)
   const [answers, setAnswers] = useState([])
+  const [sebaran, setSebaran] = useState([])
   const [leaderboard, setLeaderboard] = useState([])
   const [remaining, setRemaining] = useState(0)
   const [online, setOnline] = useState(true)
+  /* Cakram logo "CodeLabz" saat host melanjutkan ke soal berikutnya. */
+  const [bersiap, setBersiap] = useState(false)
 
   const character = findCharacter(sesi?.characterId)
+  /* Posisi peserta sendiri pada papan peringkat sementara (0 = belum ada). */
+  const posisiKu = leaderboard.findIndex((row) => row.id === sesi?.playerId) + 1
+  const dalamDelapan = leaderboard.slice(0, 8).some((row) => row.id === sesi?.playerId)
 
   const pindah = useCallback(
     (tujuan) => {
@@ -182,11 +194,33 @@ export default function PlayerView({ navigate }) {
       return undefined
     }
 
-    if (sessionStatus === 'result' || sessionStatus === 'leaderboard') {
-      if (question) {
+    if (sessionStatus === 'result') {
+      /*
+       * TAHAP "HASIL" HOST — peserta melihat yang sama: berapa banyak yang
+       * memilih tiap jawaban + mana yang benar. Data sebaran dibaca lewat RPC
+       * get_answer_distribution yang kebijakannya melayani semua peserta sesi.
+       */
+      if (question && sesi) {
+        getAnswerDistribution(sesi.sessionId, question.id).then(setSebaran).catch(() => {})
         getMyAnswers(sesi.sessionId).then(setAnswers).catch(() => {})
       }
-      setStage(STAGE.feedback)
+      setStage(STAGE.sebaran)
+      return undefined
+    }
+
+    if (sessionStatus === 'leaderboard') {
+      /*
+       * TAHAP "PERINGKAT SEMENTARA" HOST — pemapan untuk perangkat peserta,
+       * terutama bila bermain tanpa proyektor. Peserta melihat posisinya
+       * sendiri; tidak ada tombol lanjut apa pun di sini.
+       */
+      getSessionLeaderboard(sesi.sessionId).then(setLeaderboard).catch(() => {})
+      getMyPlayer(sesi.sessionId)
+        .then((me) => {
+          if (me) setScore(me.score)
+        })
+        .catch(() => {})
+      setStage(STAGE.peringkat)
       return undefined
     }
 
@@ -236,6 +270,18 @@ export default function PlayerView({ navigate }) {
     const timer = setInterval(tick, 500)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, question])
+
+  /* -------------- Loading "CodeLabz" antar soal --------------
+   * Setiap kali host melanjutkan ke soal berikutnya, perangkat peserta
+   * menampilkan cakram logo CodeLabz sejenak sebelum soal tampil —
+   * tanda jelas bahwa yang terlihat bukan lagi layar peringkat. */
+  useEffect(() => {
+    if (stage !== STAGE.question) return undefined
+
+    setBersiap(true)
+    const tutup = window.setTimeout(() => setBersiap(false), 1250)
+    return () => window.clearTimeout(tutup)
   }, [stage, question])
 
   /* --------------------------------- Aksi --------------------------------- */
@@ -344,8 +390,15 @@ export default function PlayerView({ navigate }) {
           </div>
         ) : null}
 
+        {/* ------------------------- Menyiapkan soal ------------------------- */}
+        {stage === STAGE.question && question && bersiap ? (
+          <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-5 text-center">
+            <BrandLoader label="Menyiapkan soal berikutnya" />
+          </div>
+        ) : null}
+
         {/* ------------------------------- Soal ------------------------------- */}
-        {stage === STAGE.question && question ? (
+        {stage === STAGE.question && question && !bersiap ? (
           <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-5">
             <div className="flex items-center gap-4">
               <div className="min-w-0 flex-1">
@@ -424,6 +477,133 @@ export default function PlayerView({ navigate }) {
           </div>
         ) : null}
 
+        {/* -------------- Sebaran jawaban — tahap HASIL milik host --------------
+         * Peserta melihat persis yang host tampilkan: berapa banyak yang
+         * memilih tiap jawaban dan mana yang benar. TANPA tombol apa pun —
+         * host yang menekan Lanjut untuk pindah ke peringkat. */}
+        {stage === STAGE.sebaran ? (
+          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <Badge tone="info" size="sm">
+                Hasil soal
+              </Badge>
+              <span className="text-[11px] font-bold uppercase tracking-wide text-chalk-faint">
+                Menunggu host melanjutkan
+              </span>
+            </div>
+
+            {lastResult ? (
+              <div
+                className={
+                  'flex items-center gap-4 rounded-card border px-4 py-3.5 ' +
+                  (lastResult.correct ? 'border-success/35 bg-success/12' : 'border-danger/35 bg-danger/12')
+                }
+              >
+                <CharacterAvatar
+                  character={character}
+                  size="md"
+                  className="h-16 w-16 shrink-0"
+                  ekspresi={lastResult.correct ? 'senang' : 'sedih'}
+                />
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={
+                      'font-display text-lg font-bold ' +
+                      (lastResult.correct ? 'text-success' : 'text-danger')
+                    }
+                  >
+                    {lastResult.correct ? 'Jawabanmu benar!' : lastResult.timeout ? 'Waktumu habis' : 'Jawabanmu salah'}
+                  </p>
+                  <p className="text-xs text-chalk-mute">
+                    {lastResult.correct
+                      ? `+${lastResult.points} poin untuk kamu.`
+                      : 'Lihat di bawah berapa yang memilih tiap jawaban.'}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            <Card padding="md" className="flex flex-1 flex-col">
+              <h2 className="font-display text-base font-bold text-chalk">Berapa yang memilih</h2>
+              <p className="mb-3 text-xs text-chalk-faint">Lingkaran ✓ menandai jawaban yang benar.</p>
+              <div className="min-h-[12rem] flex-1">
+                <AnswerChart items={sebaran} />
+              </div>
+            </Card>
+          </div>
+        ) : null}
+
+        {/* -------- Peringkat sementara di perangkat peserta (tahap HOST) --------
+         * Tujuan: bermain TANPA proyektor. Proyektor hanya menambah layar untuk
+         * melihat hal yang sama; host tetap satu-satunya pengendali. */}
+        {stage === STAGE.peringkat ? (
+          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <Badge tone="warn" size="sm">
+                Peringkat sementara
+              </Badge>
+              <span className="font-mono text-xs font-bold text-accent-cyan">{score} poin</span>
+            </div>
+
+            <Card padding="md" className="flex-1">
+              <h2 className="mb-3 flex items-center gap-2 font-display text-base font-bold text-chalk">
+                <TrophyIcon className="h-5 w-5 text-accent-amber" />
+                Papan sementara
+              </h2>
+
+              {leaderboard.length === 0 ? (
+                <BrandLoader label="Menghitung peringkat" />
+              ) : (
+                <ol className="flex flex-col gap-1">
+                  {leaderboard.slice(0, 8).map((row) => (
+                    <li
+                      key={row.id}
+                      className={
+                        'flex items-center gap-3 rounded-xl px-2.5 py-2 ' +
+                        (row.id === sesi?.playerId ? 'bg-accent-violet/20 ring-1 ring-accent-violet/45' : '')
+                      }
+                    >
+                      <span className="w-6 text-center font-mono text-sm font-bold text-chalk-faint">
+                        {row.rank}
+                      </span>
+                      <CharacterAvatar
+                        character={findCharacter(row.characterId)}
+                        size="xs"
+                        className="h-9 w-9 shrink-0"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-sm font-bold text-chalk">
+                        {row.name}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-accent-cyan">{row.score}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              {!dalamDelapan && leaderboard.length > 8 ? (
+                <p className="mt-2 text-center text-xs text-chalk-faint">
+                  … {leaderboard.length - 8} peserta lagi di bawah — posisimu tampil di kartu bawah.
+                </p>
+              ) : null}
+            </Card>
+
+            <Card padding="md" className="flex items-center gap-4">
+              <CharacterAvatar character={character} size="sm" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-chalk-faint">Posisi kamu</p>
+                <p className="font-display text-xl font-black leading-tight text-chalk">
+                  {posisiKu ? `ke-${posisiKu}` : '—'}
+                  <span className="ml-2 font-mono text-sm font-bold text-accent-cyan">{score} poin</span>
+                </p>
+              </div>
+            </Card>
+
+            <p className="text-center text-xs font-semibold text-chalk-faint">
+              Host yang menekan lanjut — soal berikutnya akan muncul otomatis.
+            </p>
+          </div>
+        ) : null}
+
         {/* ---------------------------- Umpan balik ---------------------------- */}
         {stage === STAGE.feedback && lastResult ? (
           <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6">
@@ -435,26 +615,12 @@ export default function PlayerView({ navigate }) {
                   : 'border-danger/35 bg-danger/12')
               }
             >
-              {lapisanAda(character?.id) ? (
-                <GameAvatar
-                  suasana={lastResult.correct ? 'benar' : 'salah'}
-                  folder={folderDari(character?.id) || undefined}
-                  className="w-48 sm:w-60"
-                />
-              ) : (
-                <span
-                  className={
-                    'grid h-16 w-16 place-items-center rounded-full ' +
-                    (lastResult.correct ? 'bg-success text-canvas' : 'bg-danger text-canvas')
-                  }
-                >
-                  {lastResult.correct ? (
-                    <CheckCircleIcon className="h-8 w-8" />
-                  ) : (
-                    <CloseIcon className="h-8 w-8" />
-                  )}
-                </span>
-              )}
+              <CharacterAvatar
+                character={character}
+                size="md"
+                className="h-20 w-20 shrink-0"
+                ekspresi={lastResult.correct ? 'senang' : 'sedih'}
+              />
 
               <h1
                 className={

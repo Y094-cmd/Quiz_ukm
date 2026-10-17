@@ -1179,24 +1179,34 @@ export default function HostView({ params = {} }) {
                   Nama peserta akan muncul di sini begitu mereka bergabung dengan PIN di atas.
                 </p>
               ) : (
+                /*
+                 * Kartu peserta lobi — dua petak sejajar ala Kahoot: petak
+                 * avatar di kiri, NAMA BESAR di kanan. Nama itulah yang paling
+                 * perlu terbaca host dari jarak jauh, bukan lambangnya.
+                 */
                 <div className="dark-scroll grid max-h-64 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
                   {players.map((player) => (
                     <span
                       key={player.id}
-                      className="flex min-w-0 flex-col items-center gap-0.5 rounded-panel border border-hairline bg-surface px-2 pb-1.5 pt-1"
+                      className="flex min-w-0 items-stretch overflow-hidden rounded-xl border border-hairline bg-surface"
                     >
-                      {player.characterId ? (
-                        <CharacterAvatar
-                          character={findCharacter(player.characterId)}
-                          size="xs"
-                        />
-                      ) : (
-                        <span className="grid h-11 w-11 place-items-center rounded-full bg-accent-violet font-display text-sm font-black text-white">
-                          {player.name.slice(0, 2).toUpperCase()}
+                      <span className="grid w-12 shrink-0 place-items-center border-r border-hairline bg-canvas/70 py-1.5">
+                        {player.characterId ? (
+                          <CharacterAvatar
+                            character={findCharacter(player.characterId)}
+                            size="xs"
+                            className="h-9 w-9"
+                          />
+                        ) : (
+                          <span className="grid h-9 w-9 place-items-center rounded-full bg-accent-violet font-display text-xs font-black text-white">
+                            {player.name.slice(0, 2).toUpperCase()}
+                          </span>
+                        )}
+                      </span>
+                      <span className="grid min-w-0 flex-1 place-items-center bg-accent-violet/25 px-2.5 py-2">
+                        <span className="w-full truncate font-display text-base font-black leading-tight text-chalk">
+                          {player.name}
                         </span>
-                      )}
-                      <span className="w-full truncate text-center text-xs font-bold text-chalk">
-                        {player.name}
                       </span>
                     </span>
                   ))}

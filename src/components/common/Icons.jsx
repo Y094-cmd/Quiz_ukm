@@ -418,6 +418,15 @@ export function PlusIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+export function MailIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="3.5" y="6" width="17" height="12" rx="2.4" />
+      <path d="M4.5 7.5l7.5 5.8 7.5-5.8" />
+    </svg>
+  )
+}
+
 export function CheckCircleIcon({ className = 'w-4 h-4' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...base} strokeWidth={2.2}>
@@ -606,6 +615,7 @@ export default {
   HelpIcon,
   RocketIcon,
   PlusIcon,
+  MailIcon,
   CheckCircleIcon,
   ClockIcon,
   MedalIcon,

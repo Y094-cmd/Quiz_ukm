@@ -210,22 +210,6 @@ export default {
           '0%': { transform: 'rotate(0deg)' },
           '100%': { transform: 'rotate(360deg)' },
         },
-        // Sosok karakter 2D berlapis (GameAvatar)
-        'avatar-napas': {
-          '0%, 100%': { transform: 'translateY(0) scale(1)' },
-          '50%': { transform: 'translateY(-1.5%) scale(1.02)' },
-        },
-        'avatar-lompat': {
-          '0%': { transform: 'translateY(0)' },
-          '28%': { transform: 'translateY(-9%)' },
-          '52%': { transform: 'translateY(0)' },
-          '74%': { transform: 'translateY(-4%)' },
-          '100%': { transform: 'translateY(0)' },
-        },
-        'avatar-tunduk': {
-          '0%': { transform: 'translateY(0) rotate(0deg)' },
-          '100%': { transform: 'translateY(1.8%) rotate(1deg)' },
-        },
       },
       animation: {
         rise: 'rise 0.5s ease-out both',
@@ -235,9 +219,6 @@ export default {
         'pulse-glow': 'pulse-glow 3.2s ease-in-out infinite',
         shimmer: 'shimmer 1.8s linear infinite',
         'spin-slow': 'spin-slow 18s linear infinite',
-        'avatar-napas': 'avatar-napas 4s ease-in-out infinite',
-        'avatar-lompat': 'avatar-lompat 1.1s ease-in-out both',
-        'avatar-tunduk': 'avatar-tunduk 0.6s ease-out both',
       },
     },
   },

@@ -1,60 +1,64 @@
 /**
  * ============================================================================
- * KARAKTER PESERTA
+ * 30 KARAKTER PESERTA — SEMUANYA DIGAMBAR KODE, TANPA BERKAS ASET
  * ============================================================================
- * 30 karakter yang dapat dipilih peserta saat bergabung.
  *
- * STATUS ASET: model 3D belum tersedia. Setiap entri punya kolom `modelUrl`
- * yang masih null. Begitu berkas .glb disiapkan, cukup isi kolom itu dengan
- * alamat modelnya — komponen CharacterAvatar akan otomatis menampilkan versi
- * 3D dan tidak ada kode lain yang perlu diubah.
+ * SEJARAH SINGKAT
+ * ---------------
+ * Dulu registry ini berisi nama hewan dan menunggu model 3D (.glb) yang belum
+ * pernah dikirim. Setelah itu dicoba sistem karakter 2D berlapis dari aset
+ * mentah. Keduanya dihentikan: bahan karakter user masih tersimpan di folder
+ * `karakter 2d/` (di luar git) untuk dilanjutkan belakangan.
  *
- *   modelUrl: null                          -> tampil lambang cadangan (sekarang)
- *   modelUrl: '/characters/rubah.glb'       -> tampil model 3D bergerak
+ * SEKARANG
+ * --------
+ * Setiap karakter adalah sosok SVG murni yang digambar langsung oleh
+ * `CharacterAvatar.jsx` (gaya sama dengan sosok panggung podium: badan
+ * sederhana + wajah + kelengkapan). Tidak ada berkas gambar sama sekali.
  *
- * Saran berkas model (agar ringan di ponsel):
- *   format .glb, ukuran < 400 KB per karakter, animasi idle bila memungkinkan.
- *
- * Berkas ini BUKAN data palsu: karakter adalah bagian tetap dari produk, bukan
- * hasil simulasi permainan. Data permainan yang sesungguhnya (skor, peserta,
- * jawaban) seluruhnya berasal dari Supabase.
- * ============================================================================
+ * Kolom:
+ *   id      — dikirim ke server sebagai `character_id`
+ *   name    — label pemilih karakter
+ *   color   — warna dasar badan (rgba untuk gradasi dibuat di komponen)
+ *   bentuk  — siluet badan: 'bulat'|'kapsul'|'kubus'|'segitiga'|'berlian'
+ *   akses   — kelengkapan: 'antena'|'mahkota'|'topi'|'kacamata'|'jsata'
+ *             ('jsata' = tanpa kelengkapan, cukup simbol dada)
  */
 
 export const CHARACTERS = [
-  { id: 'rubah', name: 'Rubah', color: '#FB7185', modelUrl: null },
-  { id: 'panda', name: 'Panda', color: '#94A3B8', modelUrl: null },
-  { id: 'koala', name: 'Koala', color: '#A78BFA', modelUrl: null },
-  { id: 'singa', name: 'Singa', color: '#FBBF24', modelUrl: null },
-  { id: 'harimau', name: 'Harimau', color: '#FB923C', modelUrl: null },
-  { id: 'gajah', name: 'Gajah', color: '#60A5FA', modelUrl: null },
-  { id: 'jerapah', name: 'Jerapah', color: '#FACC15', modelUrl: null },
-  { id: 'zebra', name: 'Zebra', color: '#E2E8F0', modelUrl: null },
-  { id: 'penguin', name: 'Penguin', color: '#38BDF8', modelUrl: null },
-  { id: 'beruang', name: 'Beruang', color: '#B45309', modelUrl: null },
-  { id: 'kelinci', name: 'Kelinci', color: '#F9A8D4', modelUrl: null },
-  { id: 'kucing', name: 'Kucing', color: '#FDBA74', modelUrl: null },
-  { id: 'anjing', name: 'Anjing', color: '#D6A97A', modelUrl: null },
-  { id: 'monyet', name: 'Monyet', color: '#A16207', modelUrl: null },
-  { id: 'kuda', name: 'Kuda', color: '#92400E', modelUrl: null },
-  { id: 'sapi', name: 'Sapi', color: '#F5F5F4', modelUrl: null },
-  { id: 'kambing', name: 'Kambing', color: '#D4D4D8', modelUrl: null },
-  { id: 'ayam', name: 'Ayam', color: '#EF4444', modelUrl: null },
-  { id: 'bebek', name: 'Bebek', color: '#FCD34D', modelUrl: null },
-  { id: 'burunghantu', name: 'Burung Hantu', color: '#8B5CF6', modelUrl: null },
-  { id: 'katak', name: 'Katak', color: '#4ADE80', modelUrl: null },
-  { id: 'ikan', name: 'Ikan', color: '#22D3EE', modelUrl: null },
-  { id: 'hiu', name: 'Hiu', color: '#64748B', modelUrl: null },
-  { id: 'gurita', name: 'Gurita', color: '#C084FC', modelUrl: null },
-  { id: 'kurakura', name: 'Kura-kura', color: '#65A30D', modelUrl: null },
-  { id: 'ular', name: 'Ular', color: '#84CC16', modelUrl: null },
-  { id: 'buaya', name: 'Buaya', color: '#15803D', modelUrl: null },
-  { id: 'kadal', name: 'Kadal', color: '#0EA5E9', modelUrl: null },
-  { id: 'landak', name: 'Landak', color: '#78716C', modelUrl: null },
-  { id: 'tupai', name: 'Tupai', color: '#EA580C', modelUrl: null },
+  { id: 'neon', name: 'Neon', color: '#22D3EE', bentuk: 'kapsul', akses: 'antena' },
+  { id: 'pixel', name: 'Pixel', color: '#A78BFA', bentuk: 'kubus', akses: 'kacamata' },
+  { id: 'binar', name: 'Binar', color: '#F472B6', bentuk: 'bulat', akses: 'mahkota' },
+  { id: 'chip', name: 'Chip', color: '#4ADE80', bentuk: 'kubus', akses: 'antena' },
+  { id: 'volt', name: 'Volt', color: '#FACC15', bentuk: 'segitiga', akses: 'antena' },
+  { id: 'orbit', name: 'Orbit', color: '#60A5FA', bentuk: 'bulat', akses: 'topi' },
+  { id: 'nova', name: 'Nova', color: '#FB7185', bentuk: 'berlian', akses: 'bintang' },
+  { id: 'awan', name: 'Awan', color: '#E2E8F0', bentuk: 'bulat', akses: 'jsata' },
+  { id: 'aster', name: 'Aster', color: '#C084FC', bentuk: 'kapsul', akses: 'bintang' },
+  { id: 'meteor', name: 'Meteor', color: '#FB923C', bentuk: 'bulat', akses: 'kacamata' },
+  { id: 'quark', name: 'Quark', color: '#38BDF8', bentuk: 'segitiga', akses: 'kacamata' },
+  { id: 'vector', name: 'Vector', color: '#34D399', bentuk: 'berlian', akses: 'antena' },
+  { id: 'radian', name: 'Radian', color: '#FBBF24', bentuk: 'kubus', akses: 'topi' },
+  { id: 'tetra', name: 'Tetra', color: '#818CF8', bentuk: 'segitiga', akses: 'bintang' },
+  { id: 'prisma', name: 'Prisma', color: '#F0ABFC', bentuk: 'berlian', akses: 'mahkota' },
+  { id: 'sinyal', name: 'Sinyal', color: '#F87171', bentuk: 'kapsul', akses: 'topi' },
+  { id: 'logika', name: 'Logika', color: '#2DD4BF', bentuk: 'kubus', akses: 'bintang' },
+  { id: 'modul', name: 'Modul', color: '#94A3B8', bentuk: 'kapsul', akses: 'jsata' },
+  { id: 'kapsul', name: 'Kapsul', color: '#FDE68A', bentuk: 'kapsul', akses: 'mahkota' },
+  { id: 'deret', name: 'Deret', color: '#67E8F9', bentuk: 'bulat', akses: 'kacamata' },
+  { id: 'sektor', name: 'Sektor', color: '#F43F5E', bentuk: 'kubus', akses: 'topi' },
+  { id: 'robot', name: 'Robot', color: '#9CA3AF', bentuk: 'kubus', akses: 'antena' },
+  { id: 'kode', name: 'Kode', color: '#A3E635', bentuk: 'kapsul', akses: 'kacamata' },
+  { id: 'ketik', name: 'Ketik', color: '#FCA5A5', bentuk: 'bulat', akses: 'mahkota' },
+  { id: 'ombak', name: 'Ombak', color: '#0EA5E9', bentuk: 'segitiga', akses: 'jsata' },
+  { id: 'komet', name: 'Komet', color: '#FDBA74', bentuk: 'berlian', akses: 'antena' },
+  { id: 'zenit', name: 'Zenit', color: '#D8B4FE', bentuk: 'kapsul', akses: 'mahkota' },
+  { id: 'radar', name: 'Radar', color: '#84CC16', bentuk: 'bulat', akses: 'topi' },
+  { id: 'tinta', name: 'Tinta', color: '#6366F1', bentuk: 'kapsul', akses: 'bintang' },
+  { id: 'kilat', name: 'Kilat', color: '#FDE047', bentuk: 'segitiga', akses: 'antena' },
 ]
 
-/** Ambil karakter berdasarkan id. */
+/** Ambil karakter berdasarkan id (fallback: karakter pertama). */
 export function findCharacter(id) {
   return CHARACTERS.find((item) => item.id === id) || CHARACTERS[0]
 }

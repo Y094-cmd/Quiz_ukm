@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import AuthShell from './AuthShell.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -7,7 +7,7 @@ import Input from '../../components/ui/Input.jsx'
 import toast from '../../components/ui/toast.js'
 import { GoogleIcon } from '../../components/common/Icons.jsx'
 import { RULES, validate } from '../../lib/validators.js'
-import { signInWithEmail, signInWithGoogle, sendPasswordReset, useEnabledProviders } from '../../lib/auth.js'
+import { signInWithEmail, signInWithGoogle, sendPasswordReset, useEnabledProviders, useAuthSession } from '../../lib/auth.js'
 
 /**
  * Halaman masuk.
@@ -22,6 +22,19 @@ export default function LoginPage({ onExit, params = {} }) {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const providers = useEnabledProviders()
+  const { user, loading } = useAuthSession()
+
+  /*
+   * Yang SUDAH masuk dengan akun nyata tidak perlu lagi membuka halaman masuk.
+   * Perputaran tombol mundur peramban biasanya membawa kembali ke sini — dengan
+   * penjaga ini ia langsung dikembalikan ke dasbor yang legitim, bukan mampir
+   * di lembar masuk yang mati.
+   * Pengguna ANONIM (peserta sedang join) tetap boleh berada di sini: halaman
+   * ini dipakai untuk menaikkan akun dari anonim ke akun pengajar.
+   */
+  useEffect(() => {
+    if (!loading && user && !user.is_anonymous) window.location.hash = '/dashboard'
+  }, [loading, user])
 
   const submit = async () => {
     const raw = {
