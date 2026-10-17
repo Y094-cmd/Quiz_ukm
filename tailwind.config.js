@@ -48,6 +48,7 @@ export default {
           violet: '#8B5CF6',
           cyan: '#22D3EE',
           coral: '#FB7185',
+          plum: '#C93CB0',
         },
 
         /* ---------- Cyber-Arcade Dark : status ---------- */

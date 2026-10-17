@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
-import Checkbox from '../../components/ui/Checkbox.jsx'
 import IconButton from '../../components/ui/IconButton.jsx'
 import Input from '../../components/ui/Input.jsx'
 import Modal from '../../components/ui/Modal.jsx'
@@ -11,13 +10,16 @@ import Select from '../../components/ui/Select.jsx'
 import Switch from '../../components/ui/Switch.jsx'
 import Tooltip from '../../components/ui/Tooltip.jsx'
 import ShapeIcon from '../../components/game/ShapeIcon.jsx'
-import { ANSWER_TONES } from '../../components/game/AnswerTile.jsx'
+import AnswerTile, { ANSWER_TONES } from '../../components/game/AnswerTile.jsx'
 import ImagePicker from '../../components/common/ImagePicker.jsx'
 import QuizPicker from '../../components/library/QuizPicker.jsx'
 import {
   ArrowLeftIcon,
+  ArrowRightIcon,
   CheckCircleIcon,
   CheckIcon,
+  ClockIcon,
+  CloseIcon,
   EyeIcon,
   LibraryIcon,
   PaletteIcon,
@@ -38,21 +40,41 @@ import {
 import toast from '../../components/ui/toast.js'
 
 /**
- * Studio pembuat kuis.
+ * Studio pembuat kuis — mengikuti pola pembuat kuis Kahoot, dengan semua fitur
+ * BEBAS (tanpa warkah premium):
  *
- * Mendukung tiga tipe pertanyaan:
- *   ganda        pilihan ganda, empat pilihan, satu jawaban benar
+ *   - Bar atas: judul, Pengaturan, Pratinjau, Simpan, Mainkan.
+ *   - Kiri: daftar pertanyaan + tombol tambah baru.
+ *   - Tengah: kanvas soal besar, media, petak jawaban berwarna 2×3,
+ *     jumlah jawaban bisa 2–6 (slot 5–6 pentagon ungu & hexagon magenta).
+ *   - Kanan: tipe soal, batas waktu (+ terapkan ke semua soal), poin,
+ *     duplikat & hapus.
+ *   - Pratinjau: simulasi layar peserta lengkap dengan hitungan waktu dan
+ *     tekan jawaban — dipakai SEBELUM kuis disimpan, semuanya di lokal.
+ *   - Pengaturan: judul, deskripsi, sampul, visibilitas, bahasa, folder.
+ *
+ * Tipe soal aktif hari ini:
+ *   ganda        pilihan ganda 2–6 petak, satu jawaban benar
  *   benar-salah  dua pilihan tetap
- *   isian        satu jawaban singkat yang dicocokkan tanpa membedakan huruf besar/kecil
+ *   isian        satu jawaban singkat, dicocokkan tanpa peduli huruf besar/kecil
+ *
+ * Tipe soal lain (pilih beberapa, geser angka, susun jawaban, pin jawaban,
+ * jajak pendapat, skala, NPS, pin peta, awan kata) ditampilkan di katalog
+ * tanpa tanda premium; masing-masing tampil "Segera hadir" sampai
+ * logika servernya di tayangkan pada tahap berikutnya.
  *
  * Kuis mana yang dibuka ditentukan oleh ALAMAT:
  *   #/studio            kuis terbaru; bila belum punya kuis, satu draf dibuat
  *   #/studio?quiz=<id>  kuis tertentu (dipakai tombol "Ubah" di Perpustakaan/Dasbor)
- *
- * Pengguna juga dapat berganti kuis dari dalam halaman lewat tombol "Ganti kuis".
- * Perubahan yang belum disimpan ditanyakan lebih dulu sebelum kuis diganti.
+ *   #/studio?baru=1     memaksa membuat kuis baru
  */
 
+const MAX_ANSWERS = 6
+const MIN_ANSWERS = 2
+const TITLE_MAX = 76
+const DESC_MAX = 500
+
+/** Label singkat untuk tipe yang sudah aktif. */
 const TYPE_LABEL = {
   ganda: 'Pilihan ganda',
   'benar-salah': 'Benar / Salah',
@@ -60,29 +82,23 @@ const TYPE_LABEL = {
 }
 
 /**
- * Menerjemahkan galat database menjadi pesan yang bisa dipahami pengajar.
- *
- * Galat Row Level Security terdengar seperti galat teknis
- * ("new row violates row-level security policy for table \"quizzes\"") padahal
- * artinya sederhana: server menolak karena pengguna yang sedang masuk tidak
- * berhak atas data itu — biasanya karena belum masuk sebagai pengajar.
- *
- * Pesannya sengaja tidak memastikan satu sebab saja. Menyebut "Anda belum
- * masuk" secara pasti akan menyesatkan bila pengguna sebenarnya sudah masuk.
+ * Katalog tipe soal. `siap: true` berarti dapat langsung dibuat dan dimainkan;
+ * `siap: false` masih dalam pengerjaan — tetap tampil di katalog TANPA tanda
+ * premium karena semuanya akan gratis untuk semua pengguna.
  */
-function jelaskanGalat(pesan) {
-  const teks = String(pesan || '')
-  if (/row[- ]level security|rls|permission denied|not allowed/i.test(teks))
-    return 'Server menolak permintaan ini. Pastikan Anda sudah masuk sebagai pengajar, lalu coba lagi.'
-  if (/failed to fetch|network/i.test(teks))
-    return 'Tidak dapat menghubungi server. Periksa koneksi internet Anda, lalu coba lagi.'
-  return teks || 'Kuis tidak dapat diambil dari server.'
-}
-
-const TYPE_OPTIONS = [
-  { value: 'ganda', label: 'Pilihan ganda' },
-  { value: 'benar-salah', label: 'Benar / Salah' },
-  { value: 'isian', label: 'Isian singkat' },
+const TYPE_CATALOG = [
+  { value: 'ganda', label: 'Pilihan Ganda', desc: 'Satu jawaban benar dari 2–6 pilihan', shape: 'triangle', color: '#E21B3C', siap: true },
+  { value: 'benar-salah', label: 'Benar / Salah', desc: 'Dua pilihan tetap, benar atau salah', shape: 'diamond', color: '#1368CE', siap: true },
+  { value: 'isian', label: 'Isian Singkat', desc: 'Peserta mengetik jawaban pendek', shape: 'circle', color: '#FFA602', siap: true },
+  { value: 'multi', label: 'Pilih Beberapa', desc: 'Beberapa jawaban benar sekaligus', shape: 'square', color: '#26890C', siap: false },
+  { value: 'geser', label: 'Geser Angka', desc: 'Peserta menyeret penanda pada garis angka', shape: 'pentagon', color: '#46178F', siap: false },
+  { value: 'susun', label: 'Susun Jawaban', desc: 'Peserta mengurutkan jawaban yang benar', shape: 'hexagon', color: '#864CBF', siap: false },
+  { value: 'pin-jawaban', label: 'Pin Jawaban', desc: 'Pesan teks bebas ditempel pada gambar', shape: 'circle', color: '#1368CE', siap: false },
+  { value: 'jajak', label: 'Jajak Pendapat', desc: 'Guna mengumpulkan pendapat, tanpa poin', shape: 'circle', color: '#E21B3C', siap: false },
+  { value: 'skala', label: 'Skala', desc: 'Beri skor dari satu rentang angka', shape: 'triangle', color: '#FFA602', siap: false },
+  { value: 'nps', label: 'Skala NPS', desc: 'Skala 0–10, baku dari rekomendasi', shape: 'triangle', color: '#26890C', siap: false },
+  { value: 'pin-peta', label: 'Pin Peta', desc: 'Pilih titik lokasi pada peta', shape: 'square', color: '#1368CE', siap: false },
+  { value: 'awan-kata', label: 'Awan Kata', desc: 'Jawaban bebas membentuk awan kata', shape: 'square', color: '#E21B3C', siap: false },
 ]
 
 const TIME_OPTIONS = [
@@ -96,13 +112,15 @@ const TIME_OPTIONS = [
   { value: '90', label: '1 menit 30 detik' },
   { value: '120', label: '2 menit' },
   { value: '180', label: '3 menit' },
+  { value: '240', label: '4 menit' },
 ]
 
-const POINT_OPTIONS = [
-  { value: 'standard', label: 'Standar' },
-  { value: 'double', label: 'Ganda' },
-  { value: 'none', label: 'Tanpa poin' },
-]
+/** Pesan penjelasan untuk tiap pilihan poin, mengikuti bunyi Kahoot. */
+const POINT_HINTS = {
+  standard: 'Poin standar — jawaban benar cepat memberi skor penuh.',
+  double: 'Poin ganda — jawaban benar pada soal ini bernilai dua kali lipat.',
+  none: 'Tanpa poin — soal ini tidak memengaruhi skor.',
+}
 
 /*
  * Tema latar kuis.
@@ -132,10 +150,32 @@ const LANGUAGE_OPTIONS = [
 ]
 
 const VISIBILITY_OPTIONS = [
-  { value: 'privat', label: 'Privat — hanya saya' },
-  { value: 'grup', label: 'Grup — anggota grup saya' },
-  { value: 'publik', label: 'Publik — siapa saja dengan tautan' },
+  { value: 'privat', label: 'Privat', desc: 'Hanya saya yang dapat membuka dan memainkannya.' },
+  { value: 'grup', label: 'Grup', desc: 'Anggota grup saya dapat membuka kuis ini.' },
+  { value: 'publik', label: 'Publik', desc: 'Siapa saja dapat menemukan dan memainkannya.' },
 ]
+
+/**
+ * Menerjemahkan galat database menjadi pesan yang bisa dipahami pengajar.
+ *
+ * Galat Row Level Security terdengar seperti galat teknis
+ * ("new row violates row-level security policy for table \"quizzes\"") padahal
+ * artinya sederhana: server menolak karena pengguna yang sedang masuk tidak
+ * berhak atas data itu — biasanya karena belum masuk sebagai pengajar.
+ *
+ * Pesannya sengaja tidak memastikan satu sebab saja. Menyebut "Anda belum
+ * masuk" secara pasti akan menyesatkan bila pengguna sebenarnya sudah masuk.
+ */
+function jelaskanGalat(pesan) {
+  const teks = String(pesan || '')
+  if (/order_index_check/i.test(teks))
+    return 'Server masih membatasi 4 pilihan jawaban per soal. Jalankan sekali SQL migrasi jawaban 6 pilihan dari laporan tahap ini, lalu Simpan lagi.'
+  if (/row[- ]level security|rls|permission denied|not allowed/i.test(teks))
+    return 'Server menolak permintaan ini. Pastikan Anda sudah masuk sebagai pengajar, lalu coba lagi.'
+  if (/failed to fetch|network/i.test(teks))
+    return 'Tidak dapat menghubungi server. Periksa koneksi internet Anda, lalu coba lagi.'
+  return teks || 'Kuis tidak dapat diambil dari server.'
+}
 
 /** Ikon tempat sampah lokal. */
 function TrashIcon({ className = 'h-4 w-4' }) {
@@ -188,7 +228,7 @@ function answersForType(type) {
   if (type === 'isian') {
     return [{ text: '', correct: true }]
   }
-  return ANSWER_TONES.map((_, index) => ({ text: '', correct: index === 0 }))
+  return ANSWER_TONES.slice(0, 4).map((_, index) => ({ text: '', correct: index === 0 }))
 }
 
 /** Bentuk kuis kosong, dipakai sebelum data selesai dimuat dari server. */
@@ -219,11 +259,30 @@ function newQuestion() {
   }
 }
 
-/** Benar bila pertanyaan sudah layak dimainkan. */
+/**
+ * Benar bila pertanyaan sudah layak dimainkan.
+ *
+ * Untuk pilihan ganda, jumlah petak bisa 2–6 dan petak yang sengaja dibiarkan
+ * kosong tidak ikut dimainkan — yang wajib lengkap hanyalah minimal dua
+ * teks terisi dan minimal satu di antaranya ditandai benar.
+ */
 function isComplete(question) {
   if (!question.text.trim()) return false
+
   if (question.type === 'isian') return Boolean(question.answers[0]?.text.trim())
-  return question.answers.every((answer) => answer.text.trim())
+
+  const terisi = question.answers.filter((answer) => answer.text.trim())
+  if (question.type === 'ganda') {
+    return terisi.length >= MIN_ANSWERS && terisi.some((answer) => answer.correct)
+  }
+  return terisi.every((answer) => Boolean(answer.correct))
+}
+
+/** Teks jawaban yang benar-benar ikut dimainkan (petak kosong ditinggal). */
+function jawabanTampil(question) {
+  return question.answers
+    .map((answer, index) => ({ ...answer, index }))
+    .filter((answer) => answer.text.trim() !== '')
 }
 
 export default function StudioPage({ params = {} }) {
@@ -235,9 +294,9 @@ export default function StudioPage({ params = {} }) {
   const [activeId, setActiveId] = useState(null)
   const [quizId, setQuizId] = useState(null)
   const [savedOpen, setSavedOpen] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [themesOpen, setThemesOpen] = useState(false)
+  const [tipeOpen, setTipeOpen] = useState(false)
   const [themeId, setThemeId] = useState('standar')
   const [shuffle, setShuffle] = useState(false)
   const [showRank, setShowRank] = useState(true)
@@ -333,7 +392,7 @@ export default function StudioPage({ params = {} }) {
       toast.success('Kuis tersimpan', 'Perubahan sudah tersimpan di server.')
       reload()
     } catch (issue) {
-      toast.error('Gagal menyimpan', issue.message)
+      toast.error('Gagal menyimpan', jelaskanGalat(issue.message))
     } finally {
       setSaving(false)
     }
@@ -456,6 +515,52 @@ export default function StudioPage({ params = {} }) {
     }))
   }
 
+  /**
+   * Menambah satu petak jawaban (maksimal 6). Petak baru selalu salah sampai
+   * pengajar menandainya benar lewat lambang bentuk di tile.
+   */
+  const tambahJawaban = (questionId) => {
+    setQuiz((current) => ({
+      ...current,
+      questions: current.questions.map((question) => {
+        if (question.id !== questionId) return question
+        if (question.answers.length >= MAX_ANSWERS) return question
+        return { ...question, answers: [...question.answers, { text: '', correct: false }] }
+      }),
+    }))
+  }
+
+  /**
+   * Menghapus satu petak jawaban. Tersisa minimal dua petak. Bila petak yang
+   * dihapus adalah satu-satunya jawaban benar, penanda benar dipindahkan ke
+   * petak pertama di atasnya supaya soal tetap bisa dimainkan.
+   */
+  const hapusJawaban = (questionId, index) => {
+    setQuiz((current) => ({
+      ...current,
+      questions: current.questions.map((question) => {
+        if (question.id !== questionId) return question
+        if (question.answers.length <= MIN_ANSWERS) return question
+
+        const sisa = question.answers.filter((_, position) => position !== index)
+        if (question.answers[index]?.correct && !sisa.some((answer) => answer.correct)) {
+          sisa[0] = { ...sisa[0], correct: true }
+        }
+        return { ...question, answers: sisa }
+      }),
+    }))
+  }
+
+  /** Salin batas waktu soal yang aktif ke seluruh soal dalam kuis ini. */
+  const terapkanWaktuKeSemua = () => {
+    if (!active) return
+    setQuiz((current) => ({
+      ...current,
+      questions: current.questions.map((question) => ({ ...question, time: active.time })),
+    }))
+    toast.success('Batas waktu diterapkan', `Semua soal sekarang ${active.time} detik.`)
+  }
+
   const addQuestion = () => {
     const id = 'q' + Date.now()
     setQuiz((current) => ({
@@ -507,30 +612,97 @@ export default function StudioPage({ params = {} }) {
   const completeCount = quiz.questions.filter(isComplete).length
   const allComplete = completeCount === quiz.questions.length
 
+  /* --------------------------------- Pratinjau --------------------------------- */
+
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewIndex, setPreviewIndex] = useState(0)
+  const [previewPicked, setPreviewPicked] = useState(null)
+  const [previewHasil, setPreviewHasil] = useState(null) // 'benar' | 'salah' | 'habis'
+  const [previewIsian, setPreviewIsian] = useState('')
+  const [previewLeft, setPreviewLeft] = useState(null)
+
+  const previewQuestion = previewOpen ? quiz.questions[previewIndex] || null : null
+
+  /** Membuka pratinjau dari soal yang sedang disunting. */
+  const bukaPreview = () => {
+    const awal = Math.max(
+      0,
+      quiz.questions.findIndex((question) => question.id === active?.id)
+    )
+    setPreviewIndex(awal)
+    setPreviewOpen(true)
+  }
+
+  /* Setiap kali pratinjau dibuka atau pindah soal, mulai dari awal. */
+  useEffect(() => {
+    if (!previewQuestion) return
+    setPreviewPicked(null)
+    setPreviewHasil(null)
+    setPreviewIsian('')
+    setPreviewLeft(Number(previewQuestion.time) || 20)
+  }, [previewOpen, previewQuestion?.id])
+
+  /* Hitungan waktu hanya berjalan selama jawaban belum ditekan. */
+  useEffect(() => {
+    if (!previewOpen || previewHasil || !previewQuestion) return undefined
+
+    const timer = setInterval(() => {
+      setPreviewLeft((sisa) => Math.max(0, sisa - 1))
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [previewOpen, previewHasil, previewQuestion?.id])
+
+  /* Waktu habis ketika peserta belum menekan apa pun. `previewLeft` masih
+   * `null` selama pratinjau belum selesai diinisialisasi — abaikan itu. */
+  useEffect(() => {
+    if (previewOpen && previewLeft === 0 && previewHasil === null) {
+      setPreviewHasil('habis')
+    }
+  }, [previewLeft, previewHasil, previewOpen])
+
+  /** Memilih jawaban di pratinjau; hasil langsung terlihat tanpa menyimpan. */
+  const pilihDiPreview = (jawaban) => {
+    if (previewHasil || !previewQuestion) return
+    const benar = Boolean(jawaban.correct)
+    setPreviewPicked(jawaban.index)
+    setPreviewHasil(benar ? 'benar' : 'salah')
+  }
+
+  const kirimIsianPreview = () => {
+    if (previewHasil || !previewQuestion) return
+    const diterima = (previewQuestion.answers[0]?.text || '').trim().toLowerCase()
+    const benar = diterima !== '' && previewIsian.trim().toLowerCase() === diterima
+    setPreviewPicked('isian')
+    setPreviewHasil(benar ? 'benar' : 'salah')
+  }
+
   /* --------------------------------- Tampilan --------------------------------- */
 
+  /** Petak jawaban di kanvas untuk GANDA dan BENAR/SALAH. */
   const answerEditor = () => {
     if (!active) return null
 
     /* --- Isian singkat: satu jawaban yang diterima --- */
     if (active.type === 'isian') {
       return (
-        <div className="flex flex-col gap-3">
-          <Input
-            id="studio-isian"
-            label="Jawaban yang diterima"
-            placeholder="Contoh: hypertext markup language"
-            value={active.answers[0]?.text || ''}
-            onChange={(event) => setAnswerText(active.id, 0, event.target.value)}
-            hint="Pencocokan mengabaikan huruf besar/kecil dan spasi di awal atau akhir."
-          />
-        </div>
+        <Input
+          id="studio-isian"
+          label="Jawaban yang diterima"
+          placeholder="Contoh: hypertext markup language"
+          value={active.answers[0]?.text || ''}
+          onChange={(event) => setAnswerText(active.id, 0, event.target.value)}
+          hint="Pencocokan mengabaikan huruf besar/kecil dan spasi di awal atau akhir."
+        />
       )
     }
 
+    const bisaHapus = active.type === 'ganda' && active.answers.length > MIN_ANSWERS
+    const bisaTambah = active.type === 'ganda' && active.answers.length < MAX_ANSWERS
+
     /* --- Benar/Salah & Pilihan ganda: ubin warna berisi teks jawaban --- */
     return (
-      <div className="flex flex-col gap-3">
+      <>
         <div className="grid gap-3 sm:grid-cols-2">
           {active.answers.map((answer, index) => {
             const tone = ANSWER_TONES[index] || ANSWER_TONES[0]
@@ -548,7 +720,7 @@ export default function StudioPage({ params = {} }) {
                 }
                 style={{ backgroundColor: tone.hex, color: teksGelap ? '#0B0F19' : '#ffffff' }}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => markCorrect(active.id, index)}
@@ -563,12 +735,24 @@ export default function StudioPage({ params = {} }) {
                     <ShapeIcon shape={tone.shape} size={20} color={teksGelap ? '#0B0F19' : '#ffffff'} />
                   </button>
 
-                  {answer.correct ? (
-                    <span className="inline-flex items-center gap-1 rounded-pill bg-canvas/25 px-2 py-0.5 text-[11px] font-extrabold">
-                      <CheckCircleIcon className="h-3.5 w-3.5" />
-                      Benar
-                    </span>
-                  ) : null}
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {answer.correct ? (
+                      <span className="inline-flex items-center gap-1 rounded-pill bg-canvas/25 px-2 py-0.5 text-[11px] font-extrabold">
+                        <CheckCircleIcon className="h-3.5 w-3.5" />
+                        Benar
+                      </span>
+                    ) : null}
+                    {bisaHapus ? (
+                      <button
+                        type="button"
+                        onClick={() => hapusJawaban(active.id, index)}
+                        aria-label={`Hapus jawaban ${index + 1}`}
+                        className="grid h-7 w-7 place-items-center rounded-full opacity-70 transition-opacity hover:opacity-100"
+                      >
+                        <CloseIcon className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 {locked ? (
@@ -592,10 +776,41 @@ export default function StudioPage({ params = {} }) {
           })}
         </div>
 
+        {active.type === 'ganda' ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={PlusIcon}
+                disabled={!bisaTambah}
+                onClick={() => tambahJawaban(active.id)}
+              >
+                Tambah jawaban
+              </Button>
+              {bisaTambah ? (
+                <span className="text-xs font-semibold text-chalk-faint">
+                  {active.answers.length}/{MAX_ANSWERS} petak — petak kosong tidak ikut dimainkan.
+                </span>
+              ) : (
+                <span className="text-xs font-semibold text-chalk-faint">
+                  Maksimal {MAX_ANSWERS} petak.
+                </span>
+              )}
+            </div>
+            {active.answers.length > 4 ? (
+              <p className="text-xs font-semibold text-warning">
+                Petak ke-5 dan ke-6 butuh sekali pembaruan tabel server (SQL migrasi jawaban 6
+                pilihan — lihat laporan tahap). Selama itu belum dijalankan, Simpan akan menolak.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <p className="text-xs font-semibold text-chalk-faint">
           Klik lambang di kiri atas setiap ubin untuk menandai jawaban benar.
         </p>
-      </div>
+      </>
     )
   }
 
@@ -617,6 +832,7 @@ export default function StudioPage({ params = {} }) {
               value={quiz.title}
               onChange={(event) => setQuiz((current) => ({ ...current, title: event.target.value }))}
               disabled={!siap}
+              maxLength={TITLE_MAX}
               aria-label="Judul kuis"
               placeholder={loading ? 'Memuat kuis...' : 'Judul kuis'}
               className="w-full max-w-md rounded-panel border border-transparent bg-transparent px-2 py-1
@@ -677,7 +893,7 @@ export default function StudioPage({ params = {} }) {
               size="sm"
               leadingIcon={EyeIcon}
               disabled={!siap}
-              onClick={() => setPreviewOpen(true)}
+              onClick={bukaPreview}
             >
               Pratinjau
             </Button>
@@ -721,69 +937,68 @@ export default function StudioPage({ params = {} }) {
           />
         </div>
       ) : (
-      <div className="grid flex-1 gap-5 px-gutter py-5 lg:grid-cols-[260px_minmax(0,1fr)_290px] lg:px-gutter-lg">
-        {/* ----------------------------- Daftar soal ----------------------------- */}
-        <aside className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-chalk">Daftar pertanyaan</h2>
-            <Badge tone="neutral" size="sm">
-              {quiz.questions.length}
-            </Badge>
-          </div>
+        <div className="grid flex-1 gap-5 px-gutter py-5 lg:grid-cols-[240px_minmax(0,1fr)_290px] lg:px-gutter-lg">
+          {/* ----------------------------- Daftar soal ----------------------------- */}
+          <aside className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-chalk">Daftar pertanyaan</h2>
+              <Badge tone="neutral" size="sm">
+                {quiz.questions.length}
+              </Badge>
+            </div>
 
-          <ol className="dark-scroll flex max-h-[58vh] flex-col gap-2 overflow-y-auto pr-1">
-            {quiz.questions.map((question, index) => {
-              const isActive = question.id === activeId
-              const complete = isComplete(question)
+            <ol className="dark-scroll flex max-h-[58vh] flex-col gap-2 overflow-y-auto pr-1">
+              {quiz.questions.map((question, index) => {
+                const isActive = question.id === activeId
+                const complete = isComplete(question)
 
-              return (
-                <li key={question.id}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveId(question.id)}
-                    aria-current={isActive ? 'true' : undefined}
-                    className={
-                      'flex w-full items-start gap-3 rounded-panel border px-3 py-2.5 text-left transition-colors ' +
-                      (isActive
-                        ? 'border-accent-blue/45 bg-accent-blue/12'
-                        : 'border-hairline bg-surface hover:border-hairline-strong')
-                    }
-                  >
-                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-surface-soft font-mono text-xs font-bold text-chalk-mute">
-                      {index + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold text-chalk">
-                        {question.text || 'Pertanyaan kosong'}
+                return (
+                  <li key={question.id}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveId(question.id)}
+                      aria-current={isActive ? 'true' : undefined}
+                      className={
+                        'flex w-full items-start gap-3 rounded-panel border px-3 py-2.5 text-left transition-colors ' +
+                        (isActive
+                          ? 'border-accent-blue/45 bg-accent-blue/12'
+                          : 'border-hairline bg-surface hover:border-hairline-strong')
+                      }
+                    >
+                      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-surface-soft font-mono text-xs font-bold text-chalk-mute">
+                        {index + 1}
                       </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-xs text-chalk-faint">
-                        <span>{TYPE_LABEL[question.type]}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={complete ? 'text-success' : 'text-warning'}>
-                          {complete ? 'lengkap' : 'belum lengkap'}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-chalk">
+                          {question.text || 'Pertanyaan kosong'}
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-chalk-faint">
+                          <span>{TYPE_LABEL[question.type]}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className={complete ? 'text-success' : 'text-warning'}>
+                            {complete ? 'lengkap' : 'belum lengkap'}
+                          </span>
                         </span>
                       </span>
-                    </span>
-                    {question.media ? (
-                      <span className="mt-0.5 shrink-0 rounded bg-surface-soft px-1.5 py-0.5 text-[10px] font-bold text-chalk-faint">
-                        IMG
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
+                      {question.media ? (
+                        <span className="mt-0.5 shrink-0 rounded bg-surface-soft px-1.5 py-0.5 text-[10px] font-bold text-chalk-faint">
+                          IMG
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
 
-          <Button variant="secondary" full leadingIcon={PlusIcon} onClick={addQuestion}>
-            Tambah pertanyaan
-          </Button>
-        </aside>
+            <Button variant="secondary" full leadingIcon={PlusIcon} onClick={addQuestion}>
+              Tambah pertanyaan
+            </Button>
+          </aside>
 
-        {/* ------------------------------- Editor ------------------------------- */}
-        <main className="flex flex-col gap-5">
-          {active ? (
-            <>
+          {/* ------------------------------- Editor ------------------------------- */}
+          <main className="flex min-w-0 flex-col gap-5">
+            {active ? (
               <Card padding="none" className="flex flex-col overflow-hidden">
                 {/* Bagian atas bergradasi sesuai tema kuis yang dipilih. */}
                 <div
@@ -800,18 +1015,10 @@ export default function StudioPage({ params = {} }) {
                       {TYPE_LABEL[active.type]}
                     </Badge>
                     <Badge tone="neutral" size="sm" className="ml-auto">
+                      <ClockIcon className="h-3.5 w-3.5" />
                       {active?.time || 20} detik
                     </Badge>
                   </div>
-
-                  <Select
-                    id="studio-type"
-                    label="Tipe pertanyaan"
-                    options={TYPE_OPTIONS}
-                    value={active.type}
-                    onChange={(event) => changeType(active.id, event.target.value)}
-                    hint="Mengganti tipe akan mengatur ulang daftar jawaban."
-                  />
 
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="studio-question" className="text-sm font-bold text-chalk-soft">
@@ -831,117 +1038,145 @@ export default function StudioPage({ params = {} }) {
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-4 p-5 lg:p-6">
+                <div className="flex flex-col gap-5 p-5 lg:p-6">
                   <ImagePicker
                     id="studio-question-image"
-                    label="Gambar pertanyaan (opsional)"
+                    label="Cari dan sisipkan media (opsional)"
                     value={active.media}
                     onChange={(dataUrl) => patchQuestion(active.id, { media: dataUrl })}
                     hint="Gambar tampil di atas pertanyaan pada layar host."
                     height="h-40"
                   />
+
+                  <h3 className="text-sm font-bold text-chalk">
+                    {active.type === 'isian' ? 'Jawaban' : 'Pilihan jawaban'}
+                  </h3>
+                  {answerEditor()}
                 </div>
               </Card>
-
-              <Card padding="lg" className="flex flex-col gap-4">
-                <h3 className="text-sm font-bold text-chalk">
-                  {active.type === 'isian' ? 'Jawaban' : 'Pilihan jawaban'}
-                </h3>
-                {answerEditor()}
-              </Card>
-            </>
-          ) : null}
-        </main>
-
-        {/* --------------------------- Panel properti --------------------------- */}
-        <aside className="flex flex-col gap-4">
-          <Card padding="lg" className="flex flex-col gap-4">
-            <h3 className="text-sm font-bold text-chalk">Properti soal</h3>
-
-            <Select
-              id="studio-time"
-              label="Durasi"
-              options={TIME_OPTIONS}
-              value={active?.time || '20'}
-              onChange={(event) => patchQuestion(active.id, { time: event.target.value })}
-            />
-
-            <Select
-              id="studio-points"
-              label="Poin"
-              options={POINT_OPTIONS}
-              value={active?.points || 'standard'}
-              onChange={(event) => patchQuestion(active.id, { points: event.target.value })}
-              hint="Poin ganda memberi bobot dua kali untuk soal ini."
-            />
-
-            {active ? (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="secondary"
-                    leadingIcon={PaletteIcon}
-                    onClick={() => setThemesOpen(true)}
-                  >
-                    Tema
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    leadingIcon={CopyIcon}
-                    onClick={() => duplicateQuestion(active.id)}
-                  >
-                    Duplikat
-                  </Button>
-                </div>
-
-                <Button
-                  variant="danger"
-                  full
-                  leadingIcon={TrashIcon}
-                  disabled={quiz.questions.length <= 1}
-                  onClick={() => removeQuestion(active.id)}
-                >
-                  Hapus soal ini
-                </Button>
-              </>
             ) : null}
-          </Card>
+          </main>
 
-          <Card padding="lg" className="flex flex-col gap-4">
-            <h3 className="text-sm font-bold text-chalk">Ringkasan kuis</h3>
+          {/* --------------------------- Panel properti --------------------------- */}
+          <aside className="flex min-w-0 flex-col gap-4">
+            <Card padding="lg" className="flex flex-col gap-4">
+              <h3 className="text-sm font-bold text-chalk">Properti soal</h3>
 
-            <dl className="flex flex-col gap-2 text-sm">
-              {[
-                ['Jumlah soal', quiz.questions.length],
-                ['Soal lengkap', `${completeCount} dari ${quiz.questions.length}`],
-                ['Bahasa', quiz.language === 'id' ? 'Indonesia' : 'English'],
-                ['Folder', quiz.folder || '—'],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-3">
-                  <dt className="text-chalk-faint">{label}</dt>
-                  <dd className="font-bold text-chalk">{value}</dd>
+              <div>
+                <Select
+                  id="studio-type"
+                  label="Tipe soal"
+                  options={TYPE_CATALOG.filter((tipe) => tipe.siap).map((tipe) => ({
+                    value: tipe.value,
+                    label: tipe.label,
+                  }))}
+                  value={active?.type || 'ganda'}
+                  onChange={(event) => changeType(active.id, event.target.value)}
+                  hint="Mengganti tipe akan mengatur ulang daftar jawaban."
+                />
+                <button
+                  type="button"
+                  onClick={() => setTipeOpen(true)}
+                  className="mt-2 text-xs font-bold text-accent-blue underline-offset-2 hover:underline"
+                >
+                  Lihat semua tipe soal (semuanya gratis)
+                </button>
+              </div>
+
+              <Select
+                id="studio-time"
+                label="Batas waktu"
+                options={TIME_OPTIONS}
+                value={active?.time || '20'}
+                onChange={(event) => patchQuestion(active.id, { time: event.target.value })}
+              />
+              <Button variant="secondary" size="sm" onClick={terapkanWaktuKeSemua}>
+                Terapkan ke semua soal
+              </Button>
+
+              <Select
+                id="studio-points"
+                label="Poin"
+                options={[
+                  { value: 'standard', label: 'Standar' },
+                  { value: 'double', label: 'Poin ganda' },
+                  { value: 'none', label: 'Tanpa poin' },
+                ]}
+                value={active?.points || 'standard'}
+                onChange={(event) => patchQuestion(active.id, { points: event.target.value })}
+                hint={POINT_HINTS[active?.points || 'standard']}
+              />
+
+              {active?.type === 'ganda' ? (
+                <div className="rounded-panel border border-hairline bg-surface-soft px-3 py-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wide text-chalk-faint">
+                    Opsi jawaban
+                  </p>
+                  <p className="text-sm font-bold text-chalk">Pilih tunggal</p>
+                  <p className="mt-0.5 text-xs text-chalk-mute">
+                    Peserta memilih salah satu; pilih beberapa hadir bersama tipe tambahan.
+                  </p>
                 </div>
-              ))}
-            </dl>
+              ) : null}
 
-            <Button variant="secondary" full onClick={() => setSettingsOpen(true)}>
-              Ubah pengaturan kuis
-            </Button>
-          </Card>
+              {active ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="secondary" leadingIcon={PaletteIcon} onClick={() => setThemesOpen(true)}>
+                      Tema
+                    </Button>
+                    <Button variant="secondary" leadingIcon={CopyIcon} onClick={() => duplicateQuestion(active.id)}>
+                      Duplikat
+                    </Button>
+                  </div>
 
-          <Card padding="lg" variant="glass" className="flex flex-col gap-2">
-            <Badge tone={adaPerubahan ? 'warning' : 'success'} dot>
-              {adaPerubahan ? 'Ada perubahan belum disimpan' : 'Tersimpan di server'}
-            </Badge>
-            <p className="text-xs leading-relaxed text-chalk-mute">
-              {adaPerubahan
-                ? 'Tekan Simpan agar perubahan tersimpan. Bila Anda mengganti kuis, perubahan ini ditanyakan lebih dulu.'
-                : 'Isi kuis ini sudah sama dengan yang tersimpan di server.'}
-            </p>
-          </Card>
-        </aside>
-      </div>
+                  <Button
+                    variant="danger"
+                    full
+                    leadingIcon={TrashIcon}
+                    disabled={quiz.questions.length <= 1}
+                    onClick={() => removeQuestion(active.id)}
+                  >
+                    Hapus soal ini
+                  </Button>
+                </>
+              ) : null}
+            </Card>
 
+            <Card padding="lg" className="flex flex-col gap-4">
+              <h3 className="text-sm font-bold text-chalk">Ringkasan kuis</h3>
+
+              <dl className="flex flex-col gap-2 text-sm">
+                {[
+                  ['Jumlah soal', quiz.questions.length],
+                  ['Soal lengkap', `${completeCount} dari ${quiz.questions.length}`],
+                  ['Bahasa', quiz.language === 'id' ? 'Indonesia' : 'English'],
+                  ['Folder', quiz.folder || '—'],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex items-center justify-between gap-3">
+                    <dt className="text-chalk-faint">{label}</dt>
+                    <dd className="font-bold text-chalk">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <Button variant="secondary" full onClick={() => setSettingsOpen(true)}>
+                Ubah pengaturan kuis
+              </Button>
+            </Card>
+
+            <Card padding="lg" variant="glass" className="flex flex-col gap-2">
+              <Badge tone={adaPerubahan ? 'warning' : 'success'} dot>
+                {adaPerubahan ? 'Ada perubahan belum disimpan' : 'Tersimpan di server'}
+              </Badge>
+              <p className="text-xs leading-relaxed text-chalk-mute">
+                {adaPerubahan
+                  ? 'Tekan Simpan agar perubahan tersimpan. Bila Anda mengganti kuis, perubahan ini ditanyakan lebih dulu.'
+                  : 'Isi kuis ini sudah sama dengan yang tersimpan di server.'}
+              </p>
+            </Card>
+          </aside>
+        </div>
       )}
 
       {/* ---------------------------- Modal pengaturan ---------------------------- */}
@@ -949,7 +1184,7 @@ export default function StudioPage({ params = {} }) {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         title="Pengaturan kuis"
-        description="Berlaku untuk seluruh pertanyaan dalam kuis ini."
+        description="Informasi dasar kuis yang berlaku untuk seluruh soal."
         footer={
           <Button variant="brand" onClick={() => setSettingsOpen(false)}>
             Selesai
@@ -957,6 +1192,47 @@ export default function StudioPage({ params = {} }) {
         }
       >
         <div className="flex flex-col gap-5">
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <label htmlFor="studio-title" className="text-sm font-bold text-chalk-soft">
+                Judul
+              </label>
+              <span className="text-xs text-chalk-faint">{quiz.title.length}/{TITLE_MAX}</span>
+            </div>
+            <input
+              id="studio-title"
+              maxLength={TITLE_MAX}
+              value={quiz.title}
+              onChange={(event) => setQuiz((current) => ({ ...current, title: event.target.value }))}
+              placeholder="Judul kuis"
+              className="w-full rounded-panel border border-hairline bg-surface-soft px-4 py-2.5 text-base
+                font-bold text-chalk placeholder:font-medium placeholder:text-chalk-faint
+                focus:border-accent-blue focus:outline-none focus:ring-2 focus:ring-accent-blue/45"
+            />
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <label htmlFor="studio-desc" className="text-sm font-bold text-chalk-soft">
+                Deskripsi
+              </label>
+              <span className="text-xs text-chalk-faint">{quiz.description.length}/{DESC_MAX}</span>
+            </div>
+            <textarea
+              id="studio-desc"
+              rows={3}
+              maxLength={DESC_MAX}
+              value={quiz.description}
+              onChange={(event) =>
+                setQuiz((current) => ({ ...current, description: event.target.value }))
+              }
+              placeholder="Deskripsi singkat — apa yang dilatih kuis ini"
+              className="w-full resize-y rounded-panel border border-hairline bg-surface-soft px-4 py-2.5
+                text-sm text-chalk placeholder:text-chalk-faint
+                focus:border-accent-blue focus:outline-none focus:ring-2 focus:ring-accent-blue/45"
+            />
+          </div>
+
           <ImagePicker
             id="studio-cover"
             label="Gambar sampul"
@@ -966,15 +1242,43 @@ export default function StudioPage({ params = {} }) {
             height="h-36"
           />
 
-          <Input
-            id="studio-desc"
-            label="Deskripsi"
-            value={quiz.description}
-            onChange={(event) =>
-              setQuiz((current) => ({ ...current, description: event.target.value }))
-            }
-            placeholder="Deskripsi singkat"
-          />
+          <div>
+            <p className="mb-1.5 text-sm font-bold text-chalk-soft">Visibilitas</p>
+            <div role="radiogroup" aria-label="Visibilitas kuis" className="flex flex-col gap-2">
+              {VISIBILITY_OPTIONS.map((opt) => {
+                const dipilih = quiz.visibility === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={dipilih}
+                    onClick={() => setQuiz((current) => ({ ...current, visibility: opt.value }))}
+                    className={
+                      'flex items-start gap-3 rounded-panel border px-4 py-3 text-left transition-colors ' +
+                      (dipilih
+                        ? 'border-accent-blue bg-accent-blue/10'
+                        : 'border-hairline bg-surface-soft hover:border-hairline-strong')
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={
+                        'mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ' +
+                        (dipilih ? 'border-accent-blue' : 'border-chalk-faint')
+                      }
+                    >
+                      {dipilih ? <span className="h-2 w-2 rounded-full bg-accent-blue" /> : null}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-chalk">{opt.label}</span>
+                      <span className="block text-xs text-chalk-mute">{opt.desc}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
           <Select
             id="studio-language"
@@ -982,16 +1286,6 @@ export default function StudioPage({ params = {} }) {
             options={LANGUAGE_OPTIONS}
             value={quiz.language}
             onChange={(event) => setQuiz((current) => ({ ...current, language: event.target.value }))}
-          />
-
-          <Select
-            id="studio-visibility"
-            label="Visibilitas"
-            options={VISIBILITY_OPTIONS}
-            value={quiz.visibility}
-            onChange={(event) =>
-              setQuiz((current) => ({ ...current, visibility: event.target.value }))
-            }
           />
 
           <Input
@@ -1004,6 +1298,7 @@ export default function StudioPage({ params = {} }) {
           />
 
           <div className="flex flex-col gap-4 rounded-panel border border-hairline bg-surface-soft p-4">
+            <p className="text-sm font-bold text-chalk">Preferensi permainan langsung</p>
             <Switch
               id="studio-shuffle"
               checked={shuffle}
@@ -1018,18 +1313,9 @@ export default function StudioPage({ params = {} }) {
               label="Tampilkan peringkat antar soal"
               description="Perlihatkan papan skor setelah setiap pertanyaan."
             />
-            <Checkbox
-              id="studio-lock"
-              checked={quiz.visibility === 'privat'}
-              onChange={(checked) =>
-                setQuiz((current) => ({
-                  ...current,
-                  visibility: checked ? 'privat' : 'grup',
-                }))
-              }
-              label="Kunci hanya untuk saya"
-              description="Kuis tidak dibagikan ke grup mana pun."
-            />
+            <p className="text-xs text-chalk-faint">
+              Opsi ini berlaku penuh pada pembaruan berikutnya, tanpa biaya tambahan.
+            </p>
           </div>
         </div>
       </Modal>
@@ -1073,17 +1359,76 @@ export default function StudioPage({ params = {} }) {
         </div>
 
         <p className="mt-4 text-xs font-semibold text-chalk-faint">
-          Pilihan tema berlaku selama Studio terbuka. Kolom tema belum ada di database, jadi
-          pilihan ini tidak ikut tersimpan ke server.
+          Semua tema gratis. Pilihan tema berlaku selama Studio terbuka; kolom tema belum ada di
+          database, jadi pilihan ini belum ikut tersimpan ke server.
         </p>
       </Modal>
 
-      {/* --------------------------------- Modal simpan --------------------------------- */}
+      {/* --------------------------- Modal katalog tipe --------------------------- */}
+      <Modal
+        open={tipeOpen}
+        onClose={() => setTipeOpen(false)}
+        title="Semua tipe soal"
+        description="Seluruh tipe bebas dipakai — tidak ada yang dikunci di balik biaya."
+        footer={
+          <Button variant="brand" onClick={() => setTipeOpen(false)}>
+            Selesai
+          </Button>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {TYPE_CATALOG.map((tipe) => {
+            const dipakai = tipe.siap && active?.type === tipe.value
+
+            return (
+              <button
+                key={tipe.value}
+                type="button"
+                onClick={() => {
+                  if (!tipe.siap) {
+                    toast.info(
+                      'Segera hadir',
+                      `Tipe ${tipe.label} sedang dikerjakan dan akan hadir gratis untuk semua pengguna.`
+                    )
+                    return
+                  }
+                  changeType(active.id, tipe.value)
+                  setTipeOpen(false)
+                }}
+                aria-disabled={!tipe.siap}
+                className={
+                  'flex flex-col items-start gap-2 rounded-card border p-3 text-left transition-transform ' +
+                  (dipakai
+                    ? 'border-accent-blue ring-2 ring-accent-blue/40'
+                    : 'border-hairline hover:-translate-y-px hover:border-hairline-strong') +
+                  (tipe.siap ? '' : ' opacity-80')
+                }
+              >
+                <ShapeIcon shape={tipe.shape} size={22} color={tipe.color} />
+                <span className="text-sm font-bold text-chalk">{tipe.label}</span>
+                <span className="text-[11px] leading-snug text-chalk-mute">{tipe.desc}</span>
+                {dipakai ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-blue">
+                    <CheckCircleIcon className="h-3.5 w-3.5" />
+                    Dipakai di soal ini
+                  </span>
+                ) : tipe.siap ? (
+                  <span className="text-[11px] font-bold text-success">Dapat dipakai</span>
+                ) : (
+                  <span className="text-[11px] font-bold text-chalk-mute">Segera hadir</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </Modal>
+
+      {/* ------------------------------- Modal simpan --------------------------------- */}
       <Modal
         open={savedOpen}
         onClose={() => setSavedOpen(false)}
-        title="Kuis siap dimainkan"
-        description="Perubahan tersimpan selama sesi ini."
+        title="Kuis tersimpan"
+        description="Perubahan sudah tersimpan di server."
         size="sm"
         footer={
           <>
@@ -1108,77 +1453,207 @@ export default function StudioPage({ params = {} }) {
               </p>
             </div>
           ) : null}
-          <div className="rounded-panel border border-warning/30 bg-warning/10 px-4 py-3">
-            <p className="text-xs font-bold text-warning">
-              Penyimpanan masih lokal. Kuis akan hilang jika halaman dimuat ulang.
-            </p>
-          </div>
         </div>
+      </Modal>
+
+      {/* ------------------------- Konfirmasi ganti kuis kotor ------------------------- */}
+      <Modal
+        open={Boolean(pendingQuiz)}
+        onClose={() => setPendingQuiz(null)}
+        title="Perubahan belum disimpan"
+        description="Simpan dulu pekerjaan Anda, atau buka kuis lain tanpa menyimpan."
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPendingQuiz(null)}>
+              Batalkan
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => simpan(pendingQuiz?.id)}
+              disabled={saving}
+              loading={saving}
+            >
+              Simpan lalu buka
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => pindahKeKuis(pendingQuiz?.id)}
+              disabled={saving}
+            >
+              Buka tanpa menyimpan
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-chalk-mute">
+          Kuis <span className="font-bold text-chalk">{quiz.title || 'tanpa judul'}</span> masih
+          memiliki perubahan yang belum dikirim ke server.
+        </p>
       </Modal>
 
       {/* --------------------------------- Modal pratinjau --------------------------------- */}
       <Modal
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
-        title="Pratinjau sebagai peserta"
-        description={`Tipe: ${TYPE_LABEL[active?.type] || '-'}`}
+        title="Pratinjau tampilan peserta"
+        description="Pratinjau memakai draf saat ini — tidak perlu menyimpan dahulu."
       >
-        <div
-          className={
-            'flex flex-col gap-4 rounded-card bg-gradient-to-br p-4 lg:p-6 ' +
-            temaAktif(themeId).gradient
-          }
-        >
-          {active?.media ? (
-            <img
-              src={active.media}
-              alt="Gambar pertanyaan"
-              className="max-h-52 w-full rounded-panel border border-hairline object-cover"
-            />
-          ) : null}
-
-          <p className="font-display text-base font-bold text-chalk">
-            {active?.text || 'Pertanyaan akan tampil di sini'}
-          </p>
-
-          {active?.type === 'isian' ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-chalk-faint">Peserta mengetik jawaban:</span>
-              <span className="rounded-panel border border-dashed border-hairline-strong px-4 py-3 text-sm text-chalk-faint">
-                Jawaban yang diterima: {active.answers[0]?.text || '(belum diisi)'}
+        {previewQuestion ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-pill px-2 py-1 text-xs font-bold text-chalk-mute transition-colors hover:bg-surface-soft hover:text-chalk disabled:opacity-30"
+                disabled={previewIndex === 0}
+                onClick={() => setPreviewIndex((i) => Math.max(0, i - 1))}
+              >
+                <ArrowLeftIcon className="h-3.5 w-3.5" />
+                Sebelumnya
+              </button>
+              <span className="text-xs font-bold text-chalk-faint">
+                Soal {previewIndex + 1} dari {quiz.questions.length}
               </span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-pill px-2 py-1 text-xs font-bold text-chalk-mute transition-colors hover:bg-surface-soft hover:text-chalk disabled:opacity-30"
+                disabled={previewIndex >= quiz.questions.length - 1}
+                onClick={() => setPreviewIndex((i) => Math.min(quiz.questions.length - 1, i + 1))}
+              >
+                Berikutnya
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </button>
             </div>
-          ) : (
-            <div className="grid gap-2">
-              {active?.answers.map((answer, index) => (
-                <div
-                  key={index}
-                  className="flex items-center gap-3 rounded-panel px-4 py-3 font-extrabold"
-                  style={{
-                    backgroundColor: (ANSWER_TONES[index] || ANSWER_TONES[0]).hex,
-                    color: (ANSWER_TONES[index] || ANSWER_TONES[0]).text === 'text-white' ? '#ffffff' : '#0B0F19',
-                  }}
-                >
-                  <ShapeIcon
-                    shape={(ANSWER_TONES[index] || ANSWER_TONES[0]).shape}
-                    size={22}
-                    color="currentColor"
-                  />
-                  <span className="min-w-0 flex-1 truncate text-base">
-                    {answer.text || `Jawaban ${index + 1}`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
 
-          <p className="text-xs text-chalk-faint">
-            Durasi {active?.time || 20} detik · poin {active?.points || 'standard'}
-          </p>
-        </div>
+            <div
+              className={
+                'flex flex-col gap-4 rounded-card bg-gradient-to-br p-4 lg:p-6 ' +
+                temaAktif(themeId).gradient
+              }
+            >
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-pill bg-canvas/25 px-2.5 py-1 text-xs font-extrabold text-chalk">
+                  <ClockIcon className="h-3.5 w-3.5" />
+                  {previewLeft} detik
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-pill bg-canvas/25 px-2.5 py-1 text-xs font-extrabold text-chalk">
+                  {TYPE_LABEL[previewQuestion.type]}
+                </span>
+              </div>
+
+              {/* batang waktu mengecil seiring hitungan berjalan */}
+              <div className="h-1.5 w-full overflow-hidden rounded-pill bg-canvas/20">
+                <div
+                  className="h-full rounded-pill bg-accent-coral transition-[width] duration-1000 ease-linear"
+                  style={{
+                    width: `${
+                      previewLeft === null
+                        ? 100
+                        : Math.max(0, (previewLeft / (Number(previewQuestion.time) || 20)) * 100)
+                    }%`,
+                  }}
+                />
+              </div>
+
+              {previewQuestion.media ? (
+                <img
+                  src={previewQuestion.media}
+                  alt="Gambar pertanyaan"
+                  className="max-h-52 w-full rounded-panel border border-hairline object-cover"
+                />
+              ) : null}
+
+              <p className="font-display text-lg font-bold text-chalk">
+                {previewQuestion.text || 'Pertanyaan akan tampil di sini'}
+              </p>
+
+              {/* ------------------ Petak jawaban pratinjau ------------------ */}
+              {previewQuestion.type === 'isian' ? (
+                <div className="flex flex-col gap-2">
+                  <input
+                    value={previewIsian}
+                    disabled={previewHasil !== null}
+                    onChange={(event) => setPreviewIsian(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') kirimIsianPreview()
+                    }}
+                    placeholder="Ketik jawaban Anda..."
+                    aria-label="Isian jawaban pratinjau"
+                    className="h-12 w-full rounded-panel bg-canvas/20 px-4 font-extrabold text-chalk
+                      placeholder:font-medium placeholder:opacity-60 focus:outline-none focus:ring-2
+                      focus:ring-white/40 disabled:opacity-60"
+                  />
+                  <Button
+                    variant="primary"
+                    disabled={!previewIsian.trim() || previewHasil !== null}
+                    onClick={kirimIsianPreview}
+                  >
+                    Kirim jawaban
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {jawabanTampil(previewQuestion).map((jawaban) => {
+                    const slot = jawaban.index
+                    const terpilih = previewPicked === slot
+                    const selesai = previewHasil !== null
+
+                    return (
+                      <AnswerTile
+                        key={jawaban.index}
+                        slot={slot}
+                        label={jawaban.text}
+                        variant="button"
+                        state={
+                          selesai && terpilih && !jawaban.correct
+                            ? 'wrong'
+                            : selesai && jawaban.correct
+                              ? 'correct'
+                              : terpilih
+                                ? 'selected'
+                                : selesai
+                                  ? 'dimmed'
+                                  : 'idle'
+                        }
+                        showCorrect={selesai && (terpilih || jawaban.correct)}
+                        correct={jawaban.correct}
+                        disabled={selesai}
+                        onClick={() => pilihDiPreview(jawaban)}
+                      />
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* ------- Hasil pratinjau: benar / salah / waktu habis ------- */}
+              {previewHasil ? (
+                <div
+                  className={
+                    'rounded-panel border px-4 py-3 text-center ' +
+                    (previewHasil === 'benar'
+                      ? 'border-success/40 bg-success/15'
+                      : 'border-danger/40 bg-danger/12')
+                  }
+                >
+                  <p className="text-sm font-extrabold text-chalk">
+                    {previewHasil === 'benar'
+                      ? 'Jawaban benar!'
+                      : previewHasil === 'salah'
+                        ? 'Jawaban salah'
+                        : 'Waktu habis — jawaban benar diberi tanda.'}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-center text-xs font-semibold text-chalk-faint">
+                  Tekan salah satu jawaban untuk melihat reaksi benar/salah.
+                </p>
+              )}
+            </div>
+          </div>
+        ) : null}
       </Modal>
 
-      {/* ---------------------------- Modal ganti kuis ---------------------------- */}
+      {/* --------------------------------- Modal pilih kuis --------------------------------- */}
       <Modal
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
@@ -1194,40 +1669,6 @@ export default function StudioPage({ params = {} }) {
           onCreate={buatKuisBaru}
           createLabel="Buat kuis baru"
         />
-      </Modal>
-
-      {/* ------------------ Modal peringatan perubahan belum disimpan ------------------ */}
-      <Modal
-        open={Boolean(pendingQuiz)}
-        onClose={() => setPendingQuiz(null)}
-        title="Perubahan belum disimpan"
-        description={`Kuis "${quiz.title || 'Tanpa judul'}" punya perubahan yang belum disimpan.`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" size="sm" onClick={() => setPendingQuiz(null)}>
-              Batal
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={saving}
-              onClick={() => simpan(pendingQuiz.id)}
-            >
-              Simpan lalu ganti
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => pindahKeKuis(pendingQuiz.id)}>
-              Buang perubahan
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm leading-relaxed text-chalk-mute">
-          Pilih <span className="font-bold text-chalk">Simpan lalu ganti</span> untuk menyimpan
-          perubahan lebih dulu, atau{' '}
-          <span className="font-bold text-chalk">Buang perubahan</span> untuk mengganti kuis tanpa
-          menyimpannya.
-        </p>
       </Modal>
     </div>
   )

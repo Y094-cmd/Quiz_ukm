@@ -9,14 +9,21 @@ import ShapeIcon from './ShapeIcon.jsx'
  *                      dan penanda benar/salah.
  *   variant="button"   layar peserta — tombol besar yang dapat ditekan.
  *
- * Warna teks disesuaikan per tone karena latar kuning dan hijau membutuhkan
- * teks gelap agar tetap kontras.
+ * Empat slot pertama mengikuti kuadran klas Kahoot: merah (segitiga), biru
+ * (wajik), kuning (lingkaran), hijau (persegi). Slot kelima dan keenam dipakai
+ * ketika pengajar menambah jawaban lewat Studio — bentuknya pentagon ungu dan
+ * hexagon magenta, mengikuti isi ShapeIcon, agar tetap mudah dibedakan.
+ *
+ * Warna teks disesuaikan per tone karena latar kuning, hijau, dan magenta
+ * membutuhkan teks gelap agar tetap kontras.
  */
 export const ANSWER_TONES = [
   { key: 'coral', shape: 'triangle', bg: 'bg-accent-coral', text: 'text-canvas', hex: '#FB7185' },
   { key: 'blue', shape: 'diamond', bg: 'bg-accent-blue', text: 'text-white', hex: '#3B82F6' },
   { key: 'warning', shape: 'circle', bg: 'bg-warning', text: 'text-canvas', hex: '#FBBF24' },
   { key: 'success', shape: 'square', bg: 'bg-success', text: 'text-canvas', hex: '#34D399' },
+  { key: 'violet', shape: 'pentagon', bg: 'bg-accent-violet', text: 'text-white', hex: '#8B5CF6' },
+  { key: 'plum', shape: 'hexagon', bg: 'bg-accent-plum', text: 'text-white', hex: '#C93CB0' },
 ]
 
 function CorrectMark({ correct, className = '' }) {
