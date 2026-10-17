@@ -28,6 +28,12 @@ export default function WaitingPage({ navigate }) {
   const [status, setStatus] = useState('lobby')
   const [characterId, setCharacterId] = useState(sesi?.characterId || null)
 
+  /*
+   * Host menonaktifkan karakter? Peserta tanpa avatar: hanya nama yang
+   * tampil di layar host (prefs.karakter === false dari kolom prefs sesi).
+   */
+  const karakterMati = sesi?.pengaturan?.karakter === false
+
   const character = findCharacter(characterId)
 
   const pindah = (tujuan) => {
@@ -126,9 +132,17 @@ export default function WaitingPage({ navigate }) {
 
       <main className="relative z-10 flex flex-1 flex-col gap-6 px-gutter py-6">
         <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-4 text-center">
-          <div className="animate-float">
-            <CharacterAvatar character={character} size="lg" />
-          </div>
+          {karakterMati ? (
+            <span className="grid h-64 w-full max-w-xs place-items-center rounded-panel border border-hairline bg-surface/80">
+              <span className="grid h-24 w-24 place-items-center rounded-full bg-accent-violet font-display text-4xl font-black text-white">
+                {sesi.nickname.slice(0, 2).toUpperCase()}
+              </span>
+            </span>
+          ) : (
+            <div className="animate-float">
+              <CharacterAvatar character={character} size="lg" />
+            </div>
+          )}
 
           <div className="flex flex-col gap-1">
             <h1 className="font-display text-2xl font-bold text-chalk">{sesi.nickname}</h1>
@@ -158,13 +172,15 @@ export default function WaitingPage({ navigate }) {
           </div>
         </Card>
 
-        <div className="mx-auto w-full max-w-lg">
-          <CharacterPicker
-            value={characterId}
-            onChange={gantiKarakter}
-            takenIds={[]}
-          />
-        </div>
+        {karakterMati ? null : (
+          <div className="mx-auto w-full max-w-lg">
+            <CharacterPicker
+              value={characterId}
+              onChange={gantiKarakter}
+              takenIds={[]}
+            />
+          </div>
+        )}
 
         <div className="mx-auto w-full max-w-lg">
           <Button variant="ghost" full onClick={keluar}>

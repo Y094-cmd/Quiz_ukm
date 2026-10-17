@@ -7,7 +7,7 @@ import Input from '../../components/ui/Input.jsx'
 import BrandLoader from '../../components/common/BrandLoader.jsx'
 import AnswerTile from '../../components/game/AnswerTile.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
-import { CheckCircleIcon, CloseIcon, TrophyIcon } from '../../components/common/Icons.jsx'
+import { CheckCircleIcon, CloseIcon, EyeOffIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import { findCharacter } from '../../data/mock/charactersMock.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import GameAvatar from '../../components/character/GameAvatar.jsx'
@@ -46,6 +46,15 @@ const STAGE = {
 
 export default function PlayerView({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
+
+  /*
+   * Pengaturan host dari sesi (kolom prefs) yang dibaca saat bergabung:
+   *   tampilkanSoal === false -> pertanyaan HANYA tampil di layar host.
+   *   Perangkat peserta memperlihatkan petak warna polos — peserta membaca
+   *   soal di proyektor lalu menekan petak yang cocok (ala Kahoot).
+   */
+  const tampilDiPerangkat = sesi?.pengaturan?.tampilkanSoal !== false
+
   const [stage, setStage] = useState(STAGE.menunggu)
   /*
    * null = status BELUM DIBACA. Bukan 'lobby'.
@@ -343,15 +352,22 @@ export default function PlayerView({ navigate }) {
                 <Badge tone="blue" size="sm">
                   Soal {question.index + 1} dari {question.total}
                 </Badge>
-                <p className="mt-2 font-display text-lg font-bold leading-snug text-chalk">
-                  {question.text}
-                </p>
+                {tampilDiPerangkat ? (
+                  <p className="mt-2 font-display text-lg font-bold leading-snug text-chalk">
+                    {question.text}
+                  </p>
+                ) : (
+                  <p className="mt-2 flex items-center gap-2 text-sm font-bold text-chalk-faint">
+                    <EyeOffIcon className="h-4 w-4 shrink-0" />
+                    Lihat soal di layar host
+                  </p>
+                )}
               </div>
 
               <TimerRing remaining={remaining} total={question.time} size={84} />
             </div>
 
-            {question.media ? (
+            {tampilDiPerangkat && question.media ? (
               <img
                 src={question.media}
                 alt=""
@@ -390,7 +406,7 @@ export default function PlayerView({ navigate }) {
                   <AnswerTile
                     key={option.id}
                     slot={index}
-                    label={option.text}
+                    label={tampilDiPerangkat ? option.text : ''}
                     variant="button"
                     state={selected === index ? 'selected' : selected !== null ? 'dimmed' : 'idle'}
                     disabled={selected !== null}
@@ -401,7 +417,9 @@ export default function PlayerView({ navigate }) {
             )}
 
             <p className="text-center text-xs font-semibold text-chalk-faint">
-              Pilih satu jawaban. Jawaban tidak dapat diubah.
+              {tampilDiPerangkat
+                ? 'Pilih satu jawaban. Jawaban tidak dapat diubah.'
+                : 'Tekan petak sesuai jawaban yang tertera di layar host.'}
             </p>
           </div>
         ) : null}

@@ -22,11 +22,14 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CloseIcon,
+  FullscreenIcon,
   GroupsIcon,
+  LockIcon,
   PlayIcon,
   SlidersIcon,
   TrophyIcon,
 } from '../../components/common/Icons.jsx'
+import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import useAsync from '../../lib/useAsync.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 
@@ -44,6 +47,7 @@ import {
   getLeaderboard,
   getAnswerDistribution,
   listPlayers,
+  simpanPrefsSesi,
 } from '../../data/api/game.js'
 import toast from '../../components/ui/toast.js'
 
@@ -74,6 +78,45 @@ const STAGES = [
 /** Jeda sebelum pilihan jawaban muncul di layar host. */
 const READY_SECONDS = 5
 
+const KUNCI_PENGATURAN = 'codelabz-quiz-host-pengaturan'
+
+/** Baca pengaturan host yang menetap di peramban ("tersimpan untuk nanti"). */
+function bacaPengaturanHost() {
+  try {
+    return JSON.parse(localStorage.getItem(KUNCI_PENGATURAN) || '{}')
+  } catch {
+    return {}
+  }
+}
+
+function simpanPengaturanHost(nilai) {
+  try {
+    localStorage.setItem(KUNCI_PENGATURAN, JSON.stringify(nilai))
+  } catch {
+    /* penyimpanan penuh atau mode privat — diabaikan */
+  }
+}
+
+/*
+ * Kartu pengalaman pada gambar sasaran "Choose game mode". Hanya Klasik yang
+ * benar-benar dijalankan; lainnya tampil sebagai janji fitur gratis (bukan
+ * premium) — semuanya masih menunggu dukungan server per pengalaman.
+ */
+const PENGALAMAN = [
+  { id: 'klasik', label: 'Klasik', siap: true },
+  { id: 'tanpa-gawai', label: 'Klasik: Tanpa Gawai', siap: false },
+  { id: 'piringan-tim', label: 'Piringan Tim', siap: false },
+  { id: 'kuliah', label: 'Kuliah', siap: false },
+  { id: 'kelompok', label: 'Kelompok', siap: false },
+  { id: 'lomba-robot', label: 'Lomba Robot', siap: false },
+  { id: 'ras-kelereng', label: 'Ras Kelereng', siap: false },
+  { id: 'piramida-hilang', label: 'Piramida Hilang', siap: false },
+  { id: 'skuad-kapal', label: 'Skuad Kapal Selam', siap: false },
+  { id: 'penaklukan-angkasa', label: 'Penaklukan Luar Angkasa', siap: false },
+  { id: 'kerajaan-warna', label: 'Kerajaan Aneka Warna', siap: false },
+  { id: 'gudang-harta', label: 'Gudang Harta', siap: false },
+]
+
 export default function HostView({ params = {} }) {
   const dimintaId = params.quiz || ''
 
@@ -102,19 +145,37 @@ export default function HostView({ params = {} }) {
   const [daftar, setDaftar] = useState([])
   /* Benar bila host belum memilih kuis — sesi belum dibuat. */
   const [perluPilih, setPerluPilih] = useState(false)
+  /* Kuis yang sudah dipilih, menunggu host menekan Mulai di layar mode. */
+  const [kuisTerpilih, setKuisTerpilih] = useState(null)
   /* Kuis terpilih yang belum punya pertanyaan, jadi belum bisa dijalankan. */
   const [tanpaSoal, setTanpaSoal] = useState(null)
 
   /* -------------------------- Pengaturan permainan -------------------------- */
-  /*
-   * Hanya pengaturan yang BENAR-BENAR berpengaruh pada alur permainan yang
-   * ditawarkan di sini. Yang membutuhkan dukungan dari layar peserta (mis.
-   * mengacak urutan pilihan jawaban agar sama dengan layar peserta) sengaja
-   * tidak ditampilkan, supaya tidak ada tombol yang tidak melakukan apa pun.
-   */
   const [hostSettingsOpen, setHostSettingsOpen] = useState(false)
-  const [acakSoal, setAcakSoal] = useState(false)
-  const [waktuTanpaBatas, setWaktuTanpaBatas] = useState(false)
+
+  /*
+   * DUA LAPIS PENGATURAN, mengikuti bunyi referensi:
+   * "Your settings will be saved for next time".
+   *
+   * LAPIS 1 — menetap di peramban host (localStorage), berlaku setiap sesi
+   * berikutnya: acakSoal, waktuTanpaBatas.
+   *
+   * LAPIS 2 — prefs sesi (kolom game_sessions.prefs): tampilkanSoal,
+   * karakter, kunciLobi. Ketiganya dikonsumsi halaman peserta saat bergabung
+   * dan saat memainkan soal.
+   */
+  const [acakSoal, setAcakSoal] = useState(() => bacaPengaturanHost().acakSoal || false)
+  const [waktuTanpaBatas, setWaktuTanpaBatas] = useState(
+    () => bacaPengaturanHost().waktuTanpaBatas || false
+  )
+
+  const [tampilkanSoal, setTampilkanSoal] = useState(true)
+  const [biarkanKarakter, setBiarkanKarakter] = useState(true)
+  const [kunciLobi, setKunciLobi] = useState(false)
+  /* Pesan bila kolom prefs belum ada (SQL migrasi belum dijalankan di Supabase). */
+  const [peringatanPrefs, setPeringatanPrefs] = useState('')
+
+  /* Laporkan bila lobi terkunci lewat topbar. */
 
   const stage = STAGES[stageIndex].id
   const question = questions[questionIndex]
@@ -172,17 +233,61 @@ export default function HostView({ params = {} }) {
       return { tahap: 'pilih' }
     }
 
-    const sesi = await createGameSession(diminta.id)
-
+    /*
+     * Sesi DAN PIN sengaja BELUM dibuat di sini. Sesuai gambar sasaran
+     * (halaman "Pilih mode permainan"), host dulu melihat kartu mode Klasik
+     * dan menekan Mulai — barulah sesi + PIN dibuat dan lobi terbuka.
+     * Kuis yang sudah dipilih disimpan dalam state.
+     */
+    setKuisTerpilih(diminta)
     setQuestions(lengkap.questions)
     setQuizTitle(lengkap.title)
-    setSessionId(sesi.sessionId)
-    setPin(sesi.pin)
+    setSessionId(null)
+    setPin(null)
     setPerluPilih(false)
     setTanpaSoal(null)
 
-    return { tahap: 'sesi' }
+    return { tahap: 'mode' }
   }, [dimintaId])
+
+  /* Pengaturan lapis 1: tersimpan bagi sesi berikutnya. */
+  useEffect(() => {
+    simpanPengaturanHost({ acakSoal, waktuTanpaBatas })
+  }, [acakSoal, waktuTanpaBatas])
+
+  /* Pengaturan lapis 2: prefs dikirim ke sesi (konsumsi halaman peserta). */
+  useEffect(() => {
+    if (!sessionId) return undefined
+    simpanPrefsSesi(sessionId, {
+      tampilkanSoal,
+      karakter: biarkanKarakter,
+      kunciLobi,
+    }).then((ok) => {
+      setPeringatanPrefs(
+        ok
+          ? ''
+          : 'Pengaturan perangkat memerlukan kolom prefs — jalankan SQL migrasi di laporan tahap.'
+      )
+    })
+    return undefined
+  }, [sessionId, tampilkanSoal, biarkanKarakter, kunciLobi])
+
+  /*----------------- Host menekan Mulai pada pilihan mode -----------------*/
+  const [membuatSesi, setMembuatSesi] = useState(false)
+
+  const mulaiSesi = async () => {
+    if (!kuisTerpilih || membuatSesi) return
+    setMembuatSesi(true)
+    try {
+      const sesi = await createGameSession(kuisTerpilih.id)
+      setSessionId(sesi.sessionId)
+      setPin(sesi.pin)
+    } catch (issue) {
+      toast.error('Gagal menyiapkan sesi', issue.message)
+    } finally {
+      setMembuatSesi(false)
+    }
+  }
 
   /* --------------------- Peserta & jawaban: realtime + polling --------------------- */
 
@@ -457,7 +562,7 @@ export default function HostView({ params = {} }) {
    * atau bila kuis yang diminta belum punya pertanyaan. Sesi dan PIN BELUM
    * dibuat di tahap ini.
    */
-  if (perluPilih || !sessionId) {
+  if (perluPilih) {
     return (
       <div className="flex min-h-dvh flex-col items-center bg-canvas px-gutter py-8 lg:px-gutter-lg">
         <div className="w-full max-w-2xl">
@@ -516,6 +621,312 @@ export default function HostView({ params = {} }) {
     )
   }
 
+  /*
+   * Modal pengaturan dibagi pakai: tersedia baik dari layar pilihan mode
+   * (sebelum sesi ada) maupun dari lobi saat sesi berjalan.
+   */
+  const modalPengaturan = (
+    <Modal
+      open={hostSettingsOpen}
+      onClose={() => setHostSettingsOpen(false)}
+      title="Pengaturan permainan"
+      description="Tersimpan untuk sesi berikutnya. Aturan peserta dibaca saat mereka bergabung."
+      size="md"
+      footer={
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setAcakSoal(false)
+              setWaktuTanpaBatas(false)
+              setTampilkanSoal(true)
+              setBiarkanKarakter(true)
+              setKunciLobi(false)
+              toast.info('Pengaturan diatur ulang', 'Semua setelan kembali ke bawaan.')
+            }}
+          >
+            Atur ulang ke bawaan
+          </Button>
+          <Button variant="brand" className="ml-auto" onClick={() => setHostSettingsOpen(false)}>
+            Selesai
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {peringatanPrefs ? (
+          <p
+            role="alert"
+            className="rounded-panel border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-bold text-warning"
+          >
+            {peringatanPrefs}
+          </p>
+        ) : null}
+
+        <p className="mt-1 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
+          Perangkat peserta
+        </p>
+
+        <Switch
+          id="host-tampilkan-soal"
+          checked={tampilkanSoal}
+          onChange={setTampilkanSoal}
+          label="Tampilkan soal di perangkat"
+          description="Pertanyaan dan pilihan jawaban ikut tampil di ponsel peserta. Bila mati, perkakas warna saja — peserta membaca soal dari layar host."
+        />
+        <Switch
+          id="host-karakter"
+          checked={biarkanKarakter}
+          onChange={setBiarkanKarakter}
+          label="Karakter"
+          description="Simpan nama saja tanpa karakter bila mati. Berlaku untuk peserta yang bergabung setelahnya."
+        />
+
+        <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
+          Penyiaran
+        </p>
+
+        <Switch
+          id="host-kunci"
+          checked={kunciLobi}
+          onChange={setKunciLobi}
+          label="Kunci lobi"
+          description="Peserta baru tidak bisa bergabung. Buka kunci kembali untuk menerima mereka."
+        />
+        <Switch
+          id="host-acak-soal"
+          checked={acakSoal}
+          onChange={setAcakSoal}
+          label="Acak urutan soal"
+          description="Soal disusun ulang secara acak saat permainan dimulai. Urutan baru berlaku untuk seluruh peserta."
+        />
+
+        <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
+          Aksesibilitas
+        </p>
+
+        <Switch
+          id="host-waktu"
+          checked={waktuTanpaBatas}
+          onChange={setWaktuTanpaBatas}
+          label="Waktu tidak terbatas"
+          description="Hitung mundur dimatikan. Jawaban benar diungkap saat Anda menekan “Lewati soal”."
+        />
+
+        <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
+          Menyusul — tetap gratis
+        </p>
+
+        {[
+          ['Musik lobi', 'Tema musik ruang tunggu.'],
+          ['Acak urutan jawaban', 'Pilihan jawaban ditukar pada semua perangkat.'],
+          ['Reaksi', 'Sorakan dan reaksi di layar lobi.'],
+          ['Atur waktu otomatis', 'Layar soal berpindah sendiri saat semua jawab.'],
+          ['Tanya-jawab', 'Kirim pertanyaan ke layar host.'],
+          ['Generator nama', 'Nama acak bila pengisian nama dilewati.'],
+          ['Gabung 2 langkah', 'PIN tambahan sebelum bergabung.'],
+        ].map(([label, desc]) => (
+          <div
+            key={label}
+            className="rounded-panel border border-hairline bg-canvas/50 px-4 py-3 opacity-55"
+          >
+            <p className="text-sm font-bold text-chalk-soft">{label}</p>
+            <p className="mt-0.5 text-xs text-chalk-mute">{desc}</p>
+            <p className="mt-1 text-[10px] font-black uppercase tracking-wider text-chalk-faint">
+              Segera hadir
+            </p>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  )
+
+  /*
+   * LAYAR PILIH MODE PERMAINAN (gambar sasaran "Choose game mode").
+   * Host sudah memilih kuis; sesi dan PIN baru dibuat ketika Mulai ditekan.
+   */
+  if (!sessionId) {
+    return (
+      <div className="relative flex min-h-dvh flex-col bg-canvas text-chalk">
+        <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
+
+        <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-canvas/85 px-gutter backdrop-blur-md">
+          <IconButton
+            icon={ArrowLeftIcon}
+            label="Ganti kuis"
+            size="sm"
+            onClick={() => {
+              window.location.hash = '/host'
+            }}
+          />
+          <span className="hidden truncate text-sm font-bold text-chalk-soft sm:block">
+            {quizTitle || 'Host sesi'}
+          </span>
+
+          <span className="ml-auto flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setHostSettingsOpen(true)}>
+              Pengaturan
+            </Button>
+          </span>
+        </header>
+
+        <main className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-gutter py-7">
+          {/* ------------------------ Kartu mode utama ------------------------ */}
+          <section className="grid gap-5 rounded-card border border-hairline bg-surface p-5 sm:p-7 lg:grid-cols-[220px_minmax(0,1fr)]">
+            {/* Mini wajah layar lobi, sebagai pratinjau statis mode Klasik. */}
+            <div className="mx-auto flex aspect-[3/4] w-full max-w-[220px] flex-col overflow-hidden rounded-panel border border-hairline bg-canvas p-3">
+              <div className="rounded-panel bg-accent-violet/90 px-2 py-1.5 text-center">
+                <span className="text-[9px] font-black uppercase tracking-widest text-white">
+                  CodeLabz Quiz
+                </span>
+              </div>
+              <div className="mt-2 flex flex-1 flex-col justify-center gap-1.5">
+                {[0, 1, 2, 3].map((slot) => (
+                  <div
+                    key={slot}
+                    className={
+                      'flex h-7 items-center rounded-md px-2 text-[9px] font-black text-white/90 ' +
+                      ['bg-danger/85', 'bg-brand/85', 'bg-warning/80', 'bg-success/85'][slot]
+                    }
+                  >
+                    {'△◇○□'[slot]}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 text-center font-mono text-sm font-bold tracking-widest text-chalk-faint">
+                ••• •••
+              </div>
+            </div>
+
+            <div className="flex min-w-0 flex-col">
+              <Badge tone="blue" size="sm" className="self-start">
+                Mode utama
+              </Badge>
+
+              <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-chalk sm:text-4xl">
+                Klasik
+              </h1>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Badge tone="neutral" size="sm">
+                  Hingga 40 peserta
+                </Badge>
+                <Badge tone="neutral" size="sm">
+                  Kompetisi
+                </Badge>
+                <Badge tone="neutral" size="sm">
+                  Latihan
+                </Badge>
+              </div>
+
+              <p className="mt-3 max-w-xl text-sm text-chalk-mute">
+                Setiap peserta menjawab di perangkat sendiri dengan kecepatan masing-masing; poin
+                naik untuk jawaban benar yang cepat. Kuis ditampilkan di layar besar, sesi dibuka
+                dengan PIN dan kode QR.
+              </p>
+
+              <div className="mt-4 flex min-w-0 items-center gap-2 rounded-panel border border-hairline bg-canvas px-3 py-2">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-brand/15 font-display text-base font-black text-brand">
+                  KQ
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-chalk">
+                  {quizTitle}
+                </span>
+                <span className="hidden shrink-0 text-xs font-semibold text-chalk-faint sm:block">
+                  {questions.length} soal
+                </span>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Button
+                  variant="brand"
+                  size="lg"
+                  leadingIcon={PlayIcon}
+                  loading={membuatSesi}
+                  onClick={mulaiSesi}
+                >
+                  {membuatSesi ? 'Menyiapkan sesi…' : 'Mulai'}
+                </Button>
+                <span className="text-xs font-semibold text-chalk-faint">
+                  Lobi dengan PIN & QR dibuka setelah ini.
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* ----------------------- Pilih pengalaman ------------------------ */}
+          <section className="rounded-card border border-hairline bg-surface p-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold text-chalk">Pilih pengalaman</h2>
+                <p className="mt-0.5 text-xs text-chalk-mute">
+                  Semua pengalaman gratis. Klasik tersedia sekarang; lainnya menyusul.
+                </p>
+              </div>
+            </div>
+
+            <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+              {PENGALAMAN.map((item, urut) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-pressed={item.siap}
+                    onClick={() => {
+                      if (item.siap) return
+                      toast.info(
+                        'Segera hadir',
+                        `${item.label} belum tersedia—tetap gratis saat rilis.`
+                      )
+                    }}
+                    className={
+                      'group flex w-full items-center gap-2 rounded-panel border px-3 py-2.5 text-left transition ' +
+                      (item.siap
+                        ? 'border-brand/60 bg-brand/12 ring-1 ring-brand/30'
+                        : 'border-hairline bg-canvas hover:border-chalk-faint/40')
+                    }
+                  >
+                    <span
+                      className={
+                        'grid h-8 w-8 shrink-0 place-items-center rounded-md text-sm font-black text-white ' +
+                        [
+                          'bg-danger/85',
+                          'bg-brand/85',
+                          'bg-warning/80',
+                          'bg-success/85',
+                          'bg-accent-violet/90',
+                          'bg-accent-plum/90',
+                        ][urut % 6]
+                      }
+                    >
+                      {'△◇○□✚⬢'[urut % 6]}
+                    </span>
+
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-chalk">
+                        {item.label}
+                      </span>
+                      <span
+                        className={
+                          'block text-[10px] font-bold uppercase tracking-wider ' +
+                          (item.siap ? 'text-brand' : 'text-chalk-faint')
+                        }
+                      >
+                        {item.siap ? 'Siap dimainkan' : 'Segera hadir'}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </main>
+
+        {modalPengaturan}
+      </div>
+    )
+  }
+
   const topbar = (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-elevated px-4">
       <BrandLogo height={24} />
@@ -533,6 +944,16 @@ export default function HostView({ params = {} }) {
           <GroupsIcon className="h-4 w-4" />
           {players.length}
         </span>
+
+        <IconButton
+          icon={FullscreenIcon}
+          label="Layar penuh — cocok untuk proyektor"
+          size="sm"
+          onClick={() => {
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+            else document.documentElement.requestFullscreen().catch(() => {})
+          }}
+        />
 
         <IconButton
           icon={CloseIcon}
@@ -684,6 +1105,7 @@ export default function HostView({ params = {} }) {
                     ? `${players.length} peserta siap`
                     : 'Menunggu peserta…'}
                 </Badge>
+                {kunciLobi ? <Badge tone="danger" size="sm">Lobi terkunci</Badge> : null}
                 <span className="text-xs font-semibold text-chalk-faint">
                   {presenceCount} terhubung
                 </span>
@@ -702,28 +1124,50 @@ export default function HostView({ params = {} }) {
                   Nama peserta akan muncul di sini begitu mereka bergabung dengan PIN di atas.
                 </p>
               ) : (
-                <div className="dark-scroll grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+                <div className="dark-scroll grid max-h-64 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
                   {players.map((player) => (
                     <span
                       key={player.id}
-                      className="truncate rounded-panel border border-hairline bg-surface px-3 py-2 text-sm font-bold text-chalk"
+                      className="flex min-w-0 flex-col items-center gap-0.5 rounded-panel border border-hairline bg-surface px-2 pb-1.5 pt-1"
                     >
-                      {player.name}
+                      {player.characterId ? (
+                        <CharacterAvatar
+                          character={findCharacter(player.characterId)}
+                          size="xs"
+                        />
+                      ) : (
+                        <span className="grid h-11 w-11 place-items-center rounded-full bg-accent-violet font-display text-sm font-black text-white">
+                          {player.name.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="w-full truncate text-center text-xs font-bold text-chalk">
+                        {player.name}
+                      </span>
                     </span>
                   ))}
                 </div>
               )}
             </div>
 
-            <Button
-              variant="brand"
-              size="lg"
-              leadingIcon={PlayIcon}
-              disabled={players.length === 0}
-              onClick={mulaiPermainan}
-            >
-              Mulai permainan
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button
+                variant="brand"
+                size="lg"
+                leadingIcon={PlayIcon}
+                disabled={players.length === 0}
+                onClick={mulaiPermainan}
+              >
+                Mulai permainan
+              </Button>
+
+              <IconButton
+                icon={(props) => <LockIcon {...props} open={!kunciLobi} />}
+                label={kunciLobi ? 'Buka kunci lobi' : 'Kunci lobi — tolak peserta baru'}
+                size="lg"
+                variant={kunciLobi ? 'danger' : 'ghost'}
+                onClick={() => setKunciLobi((value) => !value)}
+              />
+            </div>
           </div>
         ) : null}
 
@@ -875,35 +1319,7 @@ export default function HostView({ params = {} }) {
       </div>
 
       {/* ------------------------ Modal pengaturan permainan ------------------------ */}
-      <Modal
-        open={hostSettingsOpen}
-        onClose={() => setHostSettingsOpen(false)}
-        title="Pengaturan permainan"
-        description="Berlaku untuk sesi ini, dimulai saat permainan dilanjutkan."
-        size="sm"
-        footer={
-          <Button variant="brand" onClick={() => setHostSettingsOpen(false)}>
-            Selesai
-          </Button>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <Switch
-            id="host-acak-soal"
-            checked={acakSoal}
-            onChange={setAcakSoal}
-            label="Acak urutan soal"
-            description="Soal disusun ulang secara acak saat permainan dimulai. Urutan baru berlaku untuk seluruh peserta."
-          />
-          <Switch
-            id="host-waktu"
-            checked={waktuTanpaBatas}
-            onChange={setWaktuTanpaBatas}
-            label="Waktu tidak terbatas"
-            description="Hitung mundur dimatikan. Jawaban benar diungkap saat Anda menekan “Lewati soal”."
-          />
-        </div>
-      </Modal>
+      {modalPengaturan}
     </StageLayout>
   )
 }

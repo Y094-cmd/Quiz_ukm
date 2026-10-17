@@ -8,7 +8,7 @@ import BrandLogo from '../../components/brand/BrandLogo.jsx'
 import PinInput from '../../components/game/PinInput.jsx'
 import { BoltIcon } from '../../components/common/Icons.jsx'
 import { signInAnonymously } from '../../lib/auth.js'
-import { joinGameSession } from '../../data/api/game.js'
+import { joinGameSession, getSessionByPin } from '../../data/api/game.js'
 import { pickRandomCharacter } from '../../data/mock/charactersMock.js'
 import { simpanSesiPeserta } from '../../lib/pesertaSesi.js'
 import { RULES, validate } from '../../lib/validators.js'
@@ -55,19 +55,38 @@ export default function JoinPage({ params = {}, navigate }) {
     try {
       await signInAnonymously()
 
-      // Karakter diberikan ACAK dari 30 model yang tersedia.
-      const karakter = pickRandomCharacter([])
+      /*
+       * Baca pengaturan host dulu (kolom prefs milik sesi). Lobi terkunci
+       * menolak peserta baru SEBELUM joinGameSession dipanggil. Bila kolom
+       * belum ada (SQL migrasi belum dijalankan) hasil null = pakai bawaan.
+       */
+      let info = null
+      try {
+        info = await getSessionByPin(pin)
+      } catch {
+        info = null
+      }
+
+      if (info?.prefs?.kunciLobi) {
+        throw new Error('Lobi terkunci. Host menutup sesi untuk peserta baru.')
+      }
+
+      const pengaturan = info?.prefs || null
+
+      // Karakter diberikan ACAK — atau dilewati bila host mematikan karakter.
+      const karakter = pengaturan?.karakter === false ? null : pickRandomCharacter([])
 
       // PIN dan nama divalidasi SERVER, bukan hanya di peramban.
-      const hasil = await joinGameSession(pin, nickname.trim(), karakter.id)
+      const hasil = await joinGameSession(pin, nickname.trim(), karakter?.id || null)
 
       simpanSesiPeserta({
         sessionId: hasil.sessionId,
         playerId: hasil.playerId,
         nickname: nickname.trim(),
-        characterId: karakter.id,
+        characterId: karakter?.id || null,
         pin,
         quizTitle: hasil.quizTitle,
+        pengaturan,
       })
 
       if (typeof navigate === 'function') navigate('waiting')

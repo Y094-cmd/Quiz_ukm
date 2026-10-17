@@ -275,6 +275,50 @@ export function EyeIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+export function EyeOffIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M4 4l16 16" />
+      <path d="M10.6 6a9.8 9.8 0 011.4-.1c6 0 9.5 6.1 9.5 6.1a17 17 0 01-2.3 3" />
+      <path d="M6.4 7.6A16 16 0 002.5 12S6 18.5 12 18.5a9 9 0 003.6-.7" />
+      <path d="M9.9 9.9a3 3 0 004.2 4.2" />
+    </svg>
+  )
+}
+
+/** Gembok: `open` = lepas (kait terbuka), default = terkunci. */
+export function LockIcon({ className = 'w-5 h-5', open = false }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      {open ? (
+        <>
+          <path d="M15 3a5 5 0 015 5v1.5" />
+          <path d="M8.5 10V8a5 5 0 018.9-3.1" />
+          <rect x="5.5" y="10" width="13" height="10" rx="2.5" />
+          <path d="M12 14v3" />
+        </>
+      ) : (
+        <>
+          <rect x="5.5" y="10" width="13" height="10" rx="2.5" />
+          <path d="M8.5 10V8a3.5 3.5 0 017 0v2" />
+          <path d="M12 14v3" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+export function FullscreenIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M4 9V4h5" />
+      <path d="M20 15v5h-5" />
+      <path d="M15 4h5v5" />
+      <path d="M9 20H4v-5" />
+    </svg>
+  )
+}
+
 export function LibraryIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...base}>

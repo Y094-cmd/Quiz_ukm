@@ -1423,29 +1423,25 @@ export default function StudioPage({ params = {} }) {
         </div>
       </Modal>
 
-      {/* ------------------------------- Modal simpan --------------------------------- */}
+      {/* ------------------------- Modal kuis sudah siap ------------------------- */}
       <Modal
         open={savedOpen}
         onClose={() => setSavedOpen(false)}
-        title="Kuis tersimpan"
-        description="Perubahan sudah tersimpan di server."
-        size="sm"
+        title="Kuis sudah siap"
+        description={`${quiz.title} disimpan di server — memilih langkah berikutnya.`}
+        size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setSavedOpen(false)}>
-              Lanjut mengedit
+              Lanjut menyunting
             </Button>
-            <Button variant="brand" leadingIcon={RocketIcon} onClick={mainkan}>
-              Mulai sesi
+            <Button variant="brand" onClick={() => setSavedOpen(false)}>
+              Selesai
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-chalk-mute">
-            <span className="font-bold text-chalk">{quiz.title}</span> berisi {quiz.questions.length}{' '}
-            pertanyaan, {completeCount} di antaranya sudah lengkap.
-          </p>
           {!allComplete ? (
             <div className="rounded-panel border border-warning/30 bg-warning/10 px-4 py-3">
               <p className="text-xs font-bold text-warning">
@@ -1453,6 +1449,76 @@ export default function StudioPage({ params = {} }) {
               </p>
             </div>
           ) : null}
+
+          <ul className="flex flex-col gap-2">
+            <li>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-panel border border-hairline bg-canvas px-4 py-3 text-left transition hover:border-brand/50"
+                onClick={() => {
+                  setSavedOpen(false)
+                  bukaPreview()
+                }}
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-accent-cyan/15 text-accent-cyan">
+                  <EyeIcon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-chalk">Coba demo dulu</span>
+                  <span className="block text-xs text-chalk-mute">
+                    Jalankan pratinjau jawab-sendiri sebelum tampil di kelas.
+                  </span>
+                </span>
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-panel border border-hairline bg-canvas px-4 py-3 text-left transition hover:border-brand/50"
+                onClick={mainkan}
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-brand/15 text-brand">
+                  <RocketIcon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-chalk">Mulai sesi langsung</span>
+                  <span className="block text-xs text-chalk-mute">
+                    Tampilkan lobi PIN di layar besar dan panggil peserta bergabung.
+                  </span>
+                </span>
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-panel border border-hairline bg-canvas px-4 py-3 text-left transition hover:border-brand/50"
+                onClick={() => {
+                  const tautan = `${window.location.origin}/#/join`
+                  navigator.clipboard
+                    ?.writeText(tautan)
+                    .then(() => toast.success('Tautan disalin', tautan))
+                    .catch(() =>
+                      toast.info(
+                        'Salin manual',
+                        'Tautan: ' + tautan + ' — tulis sendiri bila papan klip terkunci.'
+                      )
+                    )
+                }}
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-accent-violet/15 text-accent-violet">
+                  <LibraryIcon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-chalk">Salin tautan gabung</span>
+                  <span className="block text-xs text-chalk-mute">
+                    Bagikan halaman masuk PIN ke peserta lewat pesan atau papan tulis.
+                  </span>
+                </span>
+              </button>
+            </li>
+          </ul>
         </div>
       </Modal>
 

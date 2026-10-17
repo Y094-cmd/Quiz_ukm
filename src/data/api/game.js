@@ -85,13 +85,60 @@ export async function getAnswerDistribution(sessionId, questionId) {
 export async function getSession(sessionId) {
   const client = requireClient()
 
-  return unwrap(
-    await client
-      .from('game_sessions')
-      .select('id, pin, status, current_question_idx, question_started_at, quiz_id')
-      .eq('id', sessionId)
-      .single()
-  )
+  const dasar = 'id, pin, status, current_question_idx, question_started_at, quiz_id'
+
+  /*
+   * Kolom `prefs` baru ada setelah migrasi pengaturan host (prefs jsonb).
+   * Bila belum dijalankan, permintaan dengan kolom itu gagal — ulangi tanpa
+   * kolom dan kembalikan prefs null (artinya pakai bawaan) supaya halaman
+   * tidak error hanya karena migrasi belum dijalankan.
+   */
+  try {
+    return unwrap(
+      await client.from('game_sessions').select(dasar + ', prefs').eq('id', sessionId).single()
+    )
+  } catch {
+    const row = unwrap(
+      await client.from('game_sessions').select(dasar).eq('id', sessionId).single()
+    )
+    return { ...row, prefs: null }
+  }
+}
+
+/** Sesuai sesi dari PIN — dipakai halaman masuk peserta sebelum bergabung. */
+export async function getSessionByPin(pin) {
+  const client = requireClient()
+
+  try {
+    return unwrap(
+      await client
+        .from('game_sessions')
+        .select('id, prefs')
+        .eq('pin', pin.replace(/\D/g, ''))
+        .single()
+    )
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Menyimpan pengaturan host ke kolom `prefs` milik sesi.
+ *
+ * Mengembalikan `false` bila kolom belum ada (migrasi SQL belum dijalankan).
+ * Pemanggil menentukan sendiri reaksinya supaya alur host tidak pernah macet.
+ */
+export async function simpanPrefsSesi(sessionId, prefs) {
+  const client = requireClient()
+
+  try {
+    unwrap(
+      await client.from('game_sessions').update({ prefs }).eq('id', sessionId).select('id')
+    )
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Daftar peserta pada sebuah sesi. */
@@ -356,6 +403,8 @@ export default {
   listSessionQuestions,
   getSessionDetail,
   getSession,
+  getSessionByPin,
+  simpanPrefsSesi,
   listPlayers,
   joinGameSession,
   submitAnswer,
