@@ -7,9 +7,11 @@
  *
  * ATURAN PENTING
  * --------------
- * Hanya SceneCanvas.jsx dan LogoModel.jsx yang boleh mengimpor
- * three / @react-three/fiber / @react-three/drei, dan keduanya hanya
- * dicapai lewat import() dinamis dari Scene3D.jsx.
+ * Pengimpor three / @react-three/fiber HANYA boleh terjadi di:
+ *   - SceneCanvas.jsx dan LogoModel.jsx (dicapai lewat import() dinamis
+ *     dari Scene3D.jsx), 
+ *   - game/PodiumCeremony3D.jsx (ceremonia podium; halaman memuatnya lewat
+ *     React.lazy(() => import(...)), buck-end chunk 3D tetap terpisah).
  *
  * Karena itu LogoModel SENGAJA TIDAK diekspor di sini. Mengekspornya akan
  * membuat bundler menarik three.js secara eager hanya dengan mengimpor

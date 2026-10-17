@@ -166,10 +166,10 @@ export default function DashboardPage() {
       icon: CompassIcon,
       tone: 'cyan',
       title: 'Telusuri kuis',
-      description: 'Cari kuis milik Anda maupun kuis yang dibagikan ke grup.',
-      actionLabel: 'Buka Perpustakaan',
+      description: 'Temukan kuis publik dari pengajar lain dan kuis yang dibagikan ke grup.',
+      actionLabel: 'Buka Jelajahi',
       onSelect: () => {
-        window.location.hash = '/library'
+        window.location.hash = '/discover'
       },
     },
     {

@@ -41,12 +41,38 @@ export default function WaitingPage({ navigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesi])
 
+  /*
+   * Status sesi diperiksa BERULANG, bukan hanya sekali.
+   *
+   * Realtime (onSessionChange di bawah) tetap dipakai agar perpindahan terasa
+   * seketika. Tetapi pengujian nyata menunjukkan langganan Realtime tidak
+   * selalu bertahan — kanal bisa tertutup tanpa diketahui aplikasi, sehingga
+   * peserta menetap di ruang tunggu selamanya walau host sudah memulai.
+   * Penghitungan berulang dua detik sekali adalah jaringan pengaman: kecil
+   * (satu baris sesi), dan memastikan peserta tidak pernah tertinggal.
+   */
   useEffect(() => {
     if (!sesi) return undefined
-    getSession(sesi.sessionId)
-      .then((row) => setStatus(row?.status || 'lobby'))
-      .catch(() => {})
-    return undefined
+
+    let aktif = true
+
+    const periksa = () => {
+      getSession(sesi.sessionId)
+        .then((row) => {
+          if (aktif && row?.status) setStatus(row.status)
+        })
+        .catch(() => {
+          /* kegagalan sesaat tidak mengubah apa pun; digaulang nanti */
+        })
+    }
+
+    periksa()
+    const timer = window.setInterval(periksa, 2000)
+
+    return () => {
+      aktif = false
+      window.clearInterval(timer)
+    }
   }, [sesi])
 
   /* Langganan Realtime: kehadiran peserta + host memulai permainan. */

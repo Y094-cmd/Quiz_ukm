@@ -5,6 +5,7 @@ import RegisterWizard from '../features/auth/RegisterWizard.jsx'
 import LoginPage from '../features/auth/LoginPage.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import LibraryPage from '../features/library/LibraryPage.jsx'
+import DiscoverPage from '../features/discover/DiscoverPage.jsx'
 import ReportsPage from '../features/reports/ReportsPage.jsx'
 import GroupsPage from '../features/groups/GroupsPage.jsx'
 import ProfilePage from '../features/profile/ProfilePage.jsx'
@@ -88,6 +89,14 @@ export const ROUTES = [
     group: 'aplikasi',
     layout: 'dev',
     element: LibraryPage,
+  },
+  {
+    id: 'discover',
+    path: 'discover',
+    label: 'Jelajahi Kuis',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: DiscoverPage,
   },
   {
     id: 'studio',

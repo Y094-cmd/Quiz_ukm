@@ -1,6 +1,7 @@
 import BrandLogo from '../brand/BrandLogo.jsx'
 import { cn } from '../../lib/cn.js'
 import {
+  CompassIcon,
   GroupsIcon,
   HomeIcon,
   LibraryIcon,
@@ -19,6 +20,7 @@ import {
  */
 export const DEFAULT_NAV_ITEMS = [
   { id: 'dashboard', label: 'Dasbor', href: '#/dashboard', icon: HomeIcon },
+  { id: 'discover', label: 'Jelajahi', href: '#/discover', icon: CompassIcon },
   { id: 'library', label: 'Perpustakaan Kuis', href: '#/library', icon: LibraryIcon },
   { id: 'studio', label: 'Studio Kuis', href: '#/studio', icon: SparklesIcon },
   { id: 'reports', label: 'Laporan', href: '#/reports', icon: ReportsIcon },

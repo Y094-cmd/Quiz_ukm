@@ -98,11 +98,11 @@ export default function LibraryPage() {
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1.5">
             <h2 className="font-display text-2xl font-bold tracking-tight text-chalk">
-              Semua kuis Anda
+              Kuis Anda dan kuis yang dibagikan
             </h2>
             <p className="text-sm text-chalk-mute">
-              {items.length} kuis tersimpan, {items.filter((quiz) => quiz.favorite).length} ditandai
-              favorit.
+              {items.length} kuis dapat diakses, {items.filter((quiz) => quiz.favorite).length}{' '}
+              ditandai favorit. Kuis milik pengajar lain yang publik juga tampil di sini.
             </p>
           </div>
 
@@ -204,7 +204,7 @@ export default function LibraryPage() {
                 Info
               </Badge>
               <p className="text-sm text-chalk-mute">
-              Menampilkan {visible.length} dari {items.length} kuis milik Anda.
+              Menampilkan {visible.length} dari {items.length} kuis yang dapat Anda akses.
             </p>
             </Card>
           </>

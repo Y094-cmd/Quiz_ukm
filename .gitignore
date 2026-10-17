@@ -1,4 +1,4 @@
-# Dependensi
+﻿# Dependensi
 node_modules/
 
 # Hasil build
@@ -12,7 +12,7 @@ dist-ssr/
 .vercel
 
 # ============================================================================
-# Environment — BERISI KUNCI, JANGAN PERNAH DIUNGGAH
+# Environment â€” BERISI KUNCI, JANGAN PERNAH DIUNGGAH
 # ============================================================================
 # `.env.*` menangkap SEMUA varian: .env.local, .env.production,
 # .env.development, .env.staging, .env.vercel, dan seterusnya. Sebelumnya
@@ -44,3 +44,6 @@ pnpm-debug.log*
 *.tmp
 *.bak
 vite.config.js.timestamp-*
+
+# Bahan mentah potongan karakter (sumber kerja user, berukuran besar)
+karakter 2d/

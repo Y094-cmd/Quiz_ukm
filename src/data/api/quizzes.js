@@ -65,12 +65,30 @@ async function fetchPlayCounts(client) {
   }
 }
 
-/** Daftar kuis milik pengguna yang sedang masuk. */
+/**
+ * Daftar kuis milik pengguna yang sedang masuk.
+ *
+ * PENTING: penyaringan pemilik WAJIB dilakukan di sini, bukan diserahkan pada
+ * RLS. Policy SELECT `quizzes` mengizinkan kuis PUBLIK dan kuis GRUP ikut
+ * terbaca, sehingga tanpa `eq('owner_id', ...)` daftar "kuis saya" akan memuat
+ * kuis milik pengajar lain. Akibatnya bukan cuma tampilan yang salah: Studio
+ * bisa membuka kuis orang lalu gagal menyimpannya (policy UPDATE hanya untuk
+ * pemilik), dan halaman Jelajahi bisa salah menganggap kuis publik milik orang
+ * lain sebagai "sudah milik saya" sehingga mengecualikannya dari daftar.
+ */
 export async function listMyQuizzes() {
   const client = requireClient()
 
+  const { data: session } = await client.auth.getUser()
+  const ownerId = session?.user?.id
+  if (!ownerId) return []
+
   const rows = unwrap(
-    await client.from('quizzes').select(LIST_COLUMNS).order('updated_at', { ascending: false })
+    await client
+      .from('quizzes')
+      .select(LIST_COLUMNS)
+      .eq('owner_id', ownerId)
+      .order('updated_at', { ascending: false })
   )
 
   const plays = await fetchPlayCounts(client)
@@ -244,6 +262,29 @@ export async function saveQuizTree(quizId, quiz, questions) {
 
   if (removedIds.length > 0) {
     unwrap(await client.from('questions').delete().in('id', removedIds).select('id'))
+  }
+
+  /*
+   * GESER DULU soal lama ke nomor urut yang jauh di atas.
+   *
+   * Tabel `questions` punya batas unik (quiz_id, order_index). Bila sebuah soal
+   * disisipkan di TENGAH daftar — itu yang terjadi ketika soal diduplikat —
+   * menulisnya langsung pada urutan akhirnya akan menabrak soal lama yang
+   * masih memegangi nomor urut tersebut. PostgreSQL menolak dengan 409
+   * "duplicate key value violates unique constraint", dan SELURUH penyimpanan
+   * gagal padahal datanya sah.
+   *
+   * Dengan menggeser semua soal lama ke 1.000.000+ lebih dulu, daerah 0..N-1
+   * menjadi kosong sehingga setiap penulisan urutan akhir aman. Nomor urut
+   * akhir tetap 0..N-1 seperti sebelumnya; pergeseran hanya terjadi di dalam
+   * satu proses penyimpanan ini.
+   */
+  for (let position = 0; position < keptIds.length; position += 1) {
+    const geser = await client
+      .from('questions')
+      .update({ order_index: 1000000 + position })
+      .eq('id', keptIds[position])
+    if (geser.error) throw new Error(geser.error.message)
   }
 
   for (let index = 0; index < questions.length; index += 1) {

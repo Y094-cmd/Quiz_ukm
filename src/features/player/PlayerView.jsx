@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -10,6 +10,8 @@ import TimerRing from '../../components/game/TimerRing.jsx'
 import { CheckCircleIcon, CloseIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import { findCharacter } from '../../data/mock/charactersMock.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
+import GameAvatar from '../../components/character/GameAvatar.jsx'
+import { lapisanAda } from '../../components/character/lapisanKarakter.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 import { bacaSesiPeserta, hapusSesiPeserta } from '../../lib/pesertaSesi.js'
 import {
@@ -18,6 +20,7 @@ import {
   getMyPlayer,
   getMyAnswers,
   getSessionLeaderboard,
+  getSession,
 } from '../../data/api/game.js'
 import toast from '../../components/ui/toast.js'
 
@@ -44,10 +47,29 @@ const STAGE = {
 export default function PlayerView({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
   const [stage, setStage] = useState(STAGE.menunggu)
-  const [sessionStatus, setSessionStatus] = useState('lobby')
+  /*
+   * null = status BELUM DIBACA. Bukan 'lobby'.
+   *
+   * Bila dimulai dari 'lobby', efek di bawah langsung memantulkan peserta
+   * kembali ke ruang tunggu sebelum polling pertama sempat membaca status
+   * sungguhan — itulah yang menyebabkan peserta terpantul bolak-balik.
+   */
+  const [sessionStatus, setSessionStatus] = useState(null)
 
   const [question, setQuestion] = useState(null)
   const [selected, setSelected] = useState(null)
+  /*
+   * CERMIN SINKRON dari `selected` untuk pembanding WAKTU.
+   *
+   * Interval hitung mundur lahir dari efek yang tidak bergantung pada
+   * `selected` (sengaja, supaya interval tidak berulang tiap klik), sehingga
+   * ia memegang nilai `selected` BASI — selalu null dari render awal. Akibatnya
+   * tick waktu-habis selalu mengira peserta belum menjawab dan MENIMPA hasil
+   * dengan "Waktu habis" walau jawaban benar sudah tercatat server. Ref di
+   * sini diperbarui segera oleh jawab()/jawabIsian() dan dibaca oleh tick,
+   * tanpa menunggu siklus render.
+   */
+  const selectedRef = useRef(null)
   const [textAnswer, setTextAnswer] = useState('')
   const [lastResult, setLastResult] = useState(null)
   const [score, setScore] = useState(0)
@@ -89,12 +111,53 @@ export default function PlayerView({ navigate }) {
     onSessionChange: (row) => setSessionStatus(row.status),
   })
 
+  /*
+   * Status sesi juga diperiksa BERULANG.
+   *
+   * Sebelumnya status hanya datang dari Realtime. Pengujian nyata menunjukkan
+   * langganan Realtime tidak selalu bertahan di peramban peserta: ketika event
+   * tidak pernah datang, status tersangkut di 'lobby' dan halaman ini
+   * MEMANTAULKAN peserta kembali ke ruang tunggu — sementara ruang tunggu
+   * memantulkan balik ke sini begitu polling di sana melihat status 'question'.
+   * Hasilnya Peserta terjebak di antara dua halaman selamanya.
+   *
+   * Penghitungan berulang dua detik sekali memutus lingkaran itu: status yang
+   * benar akhirnya terbaca walau Realtime gagal.
+   */
+  useEffect(() => {
+    if (!sesi) return undefined
+
+    let aktif = true
+
+    const periksa = () => {
+      getSession(sesi.sessionId)
+        .then((row) => {
+          if (aktif && row?.status) setSessionStatus(row.status)
+        })
+        .catch(() => {
+          /* kegagalan sesaat diabaikan; dicoba lagi nanti */
+        })
+    }
+
+    periksa()
+    const timer = window.setInterval(periksa, 2000)
+
+    return () => {
+      aktif = false
+      window.clearInterval(timer)
+    }
+  }, [sesi])
+
   /* ------------------ Bereaksi saat host memindahkan tahap ------------------ */
   useEffect(() => {
     if (!sesi) return undefined
 
+    /* Status belum pernah dibaca — tunggu pembacaan pertama. */
+    if (sessionStatus === null) return undefined
+
     if (sessionStatus === 'question') {
       setSelected(null)
+      selectedRef.current = null
       setTextAnswer('')
       setLastResult(null)
 
@@ -154,7 +217,7 @@ export default function PlayerView({ navigate }) {
       const sisa = Math.max(0, question.time - lewat)
       setRemaining(sisa)
 
-      if (sisa <= 0 && selected === null) {
+      if (sisa <= 0 && selectedRef.current === null) {
         setLastResult({ correct: false, points: 0, timeout: true })
         setStage(STAGE.feedback)
       }
@@ -174,6 +237,7 @@ export default function PlayerView({ navigate }) {
 
       const opsi = question.options[index]
       setSelected(index)
+      selectedRef.current = index // cermin sinkron untuk tick waktu-habis
 
       try {
         // Skor ditentukan server; hasil di bawah ini berasal dari database.
@@ -198,6 +262,7 @@ export default function PlayerView({ navigate }) {
     if (stage !== STAGE.question || selected !== null || !question || !sesi) return
 
     setSelected('terkirim')
+    selectedRef.current = 'terkirim' // cermin sinkron untuk tick waktu-habis
 
     try {
       const hasil = await submitAnswer({
@@ -352,18 +417,25 @@ export default function PlayerView({ navigate }) {
                   : 'border-danger/35 bg-danger/12')
               }
             >
-              <span
-                className={
-                  'grid h-16 w-16 place-items-center rounded-full ' +
-                  (lastResult.correct ? 'bg-success text-canvas' : 'bg-danger text-canvas')
-                }
-              >
-                {lastResult.correct ? (
-                  <CheckCircleIcon className="h-8 w-8" />
-                ) : (
-                  <CloseIcon className="h-8 w-8" />
-                )}
-              </span>
+              {lapisanAda(character?.id) ? (
+                <GameAvatar
+                  suasana={lastResult.correct ? 'benar' : 'salah'}
+                  className="w-48 sm:w-60"
+                />
+              ) : (
+                <span
+                  className={
+                    'grid h-16 w-16 place-items-center rounded-full ' +
+                    (lastResult.correct ? 'bg-success text-canvas' : 'bg-danger text-canvas')
+                  }
+                >
+                  {lastResult.correct ? (
+                    <CheckCircleIcon className="h-8 w-8" />
+                  ) : (
+                    <CloseIcon className="h-8 w-8" />
+                  )}
+                </span>
+              )}
 
               <h1
                 className={

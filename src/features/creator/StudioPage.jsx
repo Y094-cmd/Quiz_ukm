@@ -16,9 +16,11 @@ import ImagePicker from '../../components/common/ImagePicker.jsx'
 import QuizPicker from '../../components/library/QuizPicker.jsx'
 import {
   ArrowLeftIcon,
+  CheckCircleIcon,
   CheckIcon,
   EyeIcon,
   LibraryIcon,
+  PaletteIcon,
   PlayIcon,
   PlusIcon,
   RocketIcon,
@@ -84,11 +86,16 @@ const TYPE_OPTIONS = [
 ]
 
 const TIME_OPTIONS = [
+  { value: '5', label: '5 detik' },
   { value: '10', label: '10 detik' },
   { value: '15', label: '15 detik' },
   { value: '20', label: '20 detik' },
   { value: '30', label: '30 detik' },
-  { value: '60', label: '60 detik' },
+  { value: '45', label: '45 detik' },
+  { value: '60', label: '1 menit' },
+  { value: '90', label: '1 menit 30 detik' },
+  { value: '120', label: '2 menit' },
+  { value: '180', label: '3 menit' },
 ]
 
 const POINT_OPTIONS = [
@@ -96,6 +103,28 @@ const POINT_OPTIONS = [
   { value: 'double', label: 'Ganda' },
   { value: 'none', label: 'Tanpa poin' },
 ]
+
+/*
+ * Tema latar kuis.
+ *
+ * Tema mengubah latar gradasi kartu pertanyaan di editor DAN di pratinjau,
+ * sehingga pengajar dapat memandang suasana kuis sebelum dimainkan. Tema
+ * disimpan selama sesi Studio saja — kolom tema belum ada di database, jadi
+ * pilihannya tidak ikut tersimpan ke server. Hint di dalam modal menyatakan
+ * hal ini apa adanya.
+ */
+const THEMES = [
+  { id: 'standar', label: 'Standar', gradient: 'from-accent-violet/25 via-accent-blue/12 to-canvas' },
+  { id: 'senja', label: 'Senja', gradient: 'from-accent-coral/25 via-accent-violet/12 to-canvas' },
+  { id: 'samudra', label: 'Samudra', gradient: 'from-accent-blue/25 via-accent-cyan/12 to-canvas' },
+  { id: 'hutan', label: 'Hutan', gradient: 'from-success/22 via-accent-cyan/10 to-canvas' },
+  { id: 'nebula', label: 'Nebula', gradient: 'from-accent-violet/30 via-accent-blue/10 to-canvas' },
+  { id: 'fajar', label: 'Fajar', gradient: 'from-warning/22 via-accent-coral/10 to-canvas' },
+]
+
+function temaAktif(id) {
+  return THEMES.find((theme) => theme.id === id) || THEMES[0]
+}
 
 const LANGUAGE_OPTIONS = [
   { value: 'id', label: 'Bahasa Indonesia' },
@@ -125,6 +154,25 @@ function TrashIcon({ className = 'h-4 w-4' }) {
       <path d="M9.5 7V5.2A1.2 1.2 0 0110.7 4h2.6a1.2 1.2 0 011.2 1.2V7" />
       <path d="M6.5 7l.9 12.1A1.9 1.9 0 009.3 21h5.4a1.9 1.9 0 001.9-1.9L17.5 7" />
       <path d="M10.5 11v6M13.5 11v6" />
+    </svg>
+  )
+}
+
+/** Ikon salin lokal (duplikat soal). */
+function CopyIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4.2A1.2 1.2 0 013 13.8V4.2A1.2 1.2 0 014.2 3h9.6A1.2 1.2 0 0115 4.2V5" />
     </svg>
   )
 }
@@ -189,6 +237,8 @@ export default function StudioPage({ params = {} }) {
   const [savedOpen, setSavedOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [themesOpen, setThemesOpen] = useState(false)
+  const [themeId, setThemeId] = useState('standar')
   const [shuffle, setShuffle] = useState(false)
   const [showRank, setShowRank] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -433,6 +483,27 @@ export default function StudioPage({ params = {} }) {
     setActiveId(remaining[0].id)
   }
 
+  /** Menyalin satu soal tepat setelah aslinya. Id baru dibuat di sisi klien. */
+  const duplicateQuestion = (id) => {
+    const sumber = quiz.questions.find((question) => question.id === id)
+    if (!sumber) return
+
+    const salinan = {
+      ...sumber,
+      id: 'baru-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      text: sumber.text ? `${sumber.text} (salinan)` : '',
+      answers: sumber.answers.map((answer) => ({ ...answer })),
+    }
+
+    setQuiz((current) => {
+      const index = current.questions.findIndex((question) => question.id === id)
+      const questions = [...current.questions]
+      questions.splice(index + 1, 0, salinan)
+      return { ...current, questions }
+    })
+    setActiveId(salinan.id)
+  }
+
   const completeCount = quiz.questions.filter(isComplete).length
   const allComplete = completeCount === quiz.questions.length
 
@@ -457,65 +528,73 @@ export default function StudioPage({ params = {} }) {
       )
     }
 
-    /* --- Benar/Salah & Pilihan ganda: daftar jawaban dengan penanda benar --- */
+    /* --- Benar/Salah & Pilihan ganda: ubin warna berisi teks jawaban --- */
     return (
       <div className="flex flex-col gap-3">
-        {active.answers.map((answer, index) => {
-          const tone = ANSWER_TONES[index] || ANSWER_TONES[0]
-          const locked = active.type === 'benar-salah'
+        <div className="grid gap-3 sm:grid-cols-2">
+          {active.answers.map((answer, index) => {
+            const tone = ANSWER_TONES[index] || ANSWER_TONES[0]
+            const locked = active.type === 'benar-salah'
+            const teksGelap = tone.text !== 'text-white'
 
-          return (
-            <div key={index} className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => markCorrect(active.id, index)}
-                aria-label={
-                  answer.correct
-                    ? `Jawaban ${index + 1} sudah ditandai benar`
-                    : `Tandai jawaban ${index + 1} sebagai benar`
-                }
-                aria-pressed={answer.correct}
+            return (
+              <div
+                key={index}
                 className={
-                  'grid h-11 w-11 shrink-0 place-items-center rounded-panel border transition-all ' +
+                  'relative flex flex-col gap-3 rounded-panel border p-3 transition-shadow ' +
                   (answer.correct
-                    ? 'border-success ring-2 ring-success/40'
-                    : 'border-hairline hover:border-hairline-strong')
+                    ? 'border-canvas/50 ring-2 ring-canvas/30'
+                    : 'border-transparent hover:brightness-105')
                 }
-                style={{ backgroundColor: tone.hex }}
+                style={{ backgroundColor: tone.hex, color: teksGelap ? '#0B0F19' : '#ffffff' }}
               >
-                <ShapeIcon shape={tone.shape} size={20} color="#0B0F19" />
-              </button>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => markCorrect(active.id, index)}
+                    aria-label={
+                      answer.correct
+                        ? `Jawaban ${index + 1} sudah ditandai benar`
+                        : `Tandai jawaban ${index + 1} sebagai benar`
+                    }
+                    aria-pressed={answer.correct}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-panel bg-canvas/20 transition-transform hover:scale-105"
+                  >
+                    <ShapeIcon shape={tone.shape} size={20} color={teksGelap ? '#0B0F19' : '#ffffff'} />
+                  </button>
 
-              {locked ? (
-                <span className="flex h-11 min-w-0 flex-1 items-center rounded-panel border border-hairline bg-surface-soft px-4 text-sm font-bold text-chalk">
-                  {answer.text}
-                </span>
-              ) : (
-                <input
-                  value={answer.text}
-                  onChange={(event) => setAnswerText(active.id, index, event.target.value)}
-                  aria-label={`Teks jawaban ${index + 1}`}
-                  placeholder={`Jawaban ${index + 1}`}
-                  className="h-11 min-w-0 flex-1 rounded-panel border border-hairline bg-surface-soft
-                    px-4 text-sm font-semibold text-chalk placeholder:text-chalk-faint
-                    focus:border-accent-blue focus:outline-none focus:ring-2 focus:ring-accent-blue/45"
-                />
-              )}
+                  {answer.correct ? (
+                    <span className="inline-flex items-center gap-1 rounded-pill bg-canvas/25 px-2 py-0.5 text-[11px] font-extrabold">
+                      <CheckCircleIcon className="h-3.5 w-3.5" />
+                      Benar
+                    </span>
+                  ) : null}
+                </div>
 
-              {answer.correct ? (
-                <Badge tone="success" size="sm" className="hidden shrink-0 sm:inline-flex">
-                  Benar
-                </Badge>
-              ) : null}
-            </div>
-          )
-        })}
+                {locked ? (
+                  <span className="flex h-11 min-w-0 flex-1 items-center px-2 text-base font-extrabold">
+                    {answer.text}
+                  </span>
+                ) : (
+                  <input
+                    value={answer.text}
+                    onChange={(event) => setAnswerText(active.id, index, event.target.value)}
+                    aria-label={`Teks jawaban ${index + 1}`}
+                    placeholder={`Jawaban ${index + 1}`}
+                    className="h-11 min-w-0 flex-1 rounded-panel border border-transparent bg-canvas/15 px-3
+                      text-base font-extrabold placeholder:font-bold placeholder:opacity-60
+                      focus:border-canvas/40 focus:outline-none"
+                    style={{ color: teksGelap ? '#0B0F19' : '#ffffff' }}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
 
-        {active.type === 'ganda' ? (
-          <p className="text-xs font-semibold text-chalk-faint">
-            Klik lambang di kiri untuk menandai jawaban benar.
-          </p>
-        ) : null}
+        <p className="text-xs font-semibold text-chalk-faint">
+          Klik lambang di kiri atas setiap ubin untuk menandai jawaban benar.
+        </p>
       </div>
     )
   }
@@ -705,50 +784,63 @@ export default function StudioPage({ params = {} }) {
         <main className="flex flex-col gap-5">
           {active ? (
             <>
-              <Card padding="lg" className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="blue" size="sm">
-                    Soal {activeIndex + 1}
-                  </Badge>
-                  <Badge tone="neutral" size="sm">
-                    {TYPE_LABEL[active.type]}
-                  </Badge>
+              <Card padding="none" className="flex flex-col overflow-hidden">
+                {/* Bagian atas bergradasi sesuai tema kuis yang dipilih. */}
+                <div
+                  className={
+                    'flex flex-col gap-4 bg-gradient-to-br px-5 py-4 lg:px-6 ' +
+                    temaAktif(themeId).gradient
+                  }
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="blue" size="sm">
+                      Soal {activeIndex + 1}
+                    </Badge>
+                    <Badge tone="neutral" size="sm">
+                      {TYPE_LABEL[active.type]}
+                    </Badge>
+                    <Badge tone="neutral" size="sm" className="ml-auto">
+                      {active?.time || 20} detik
+                    </Badge>
+                  </div>
+
+                  <Select
+                    id="studio-type"
+                    label="Tipe pertanyaan"
+                    options={TYPE_OPTIONS}
+                    value={active.type}
+                    onChange={(event) => changeType(active.id, event.target.value)}
+                    hint="Mengganti tipe akan mengatur ulang daftar jawaban."
+                  />
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="studio-question" className="text-sm font-bold text-chalk-soft">
+                      Pertanyaan
+                    </label>
+                    <textarea
+                      id="studio-question"
+                      rows={3}
+                      value={active.text}
+                      onChange={(event) => patchQuestion(active.id, { text: event.target.value })}
+                      placeholder="Tulis pertanyaan di sini..."
+                      className="w-full resize-y rounded-panel border border-hairline bg-surface-soft px-4 py-3
+                        font-display text-lg font-bold text-chalk
+                        placeholder:font-sans placeholder:text-base placeholder:font-medium placeholder:text-chalk-faint
+                        focus:border-accent-blue focus:outline-none focus:ring-2 focus:ring-accent-blue/45"
+                    />
+                  </div>
                 </div>
 
-                <Select
-                  id="studio-type"
-                  label="Tipe pertanyaan"
-                  options={TYPE_OPTIONS}
-                  value={active.type}
-                  onChange={(event) => changeType(active.id, event.target.value)}
-                  hint="Mengganti tipe akan mengatur ulang daftar jawaban."
-                />
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="studio-question" className="text-sm font-bold text-chalk-soft">
-                    Pertanyaan
-                  </label>
-                  <textarea
-                    id="studio-question"
-                    rows={3}
-                    value={active.text}
-                    onChange={(event) => patchQuestion(active.id, { text: event.target.value })}
-                    placeholder="Tulis pertanyaan di sini..."
-                    className="w-full resize-y rounded-panel border border-hairline bg-surface-soft px-4 py-3
-                      font-display text-lg font-bold text-chalk
-                      placeholder:font-sans placeholder:text-base placeholder:font-medium placeholder:text-chalk-faint
-                      focus:border-accent-blue focus:outline-none focus:ring-2 focus:ring-accent-blue/45"
+                <div className="flex flex-col gap-4 p-5 lg:p-6">
+                  <ImagePicker
+                    id="studio-question-image"
+                    label="Gambar pertanyaan (opsional)"
+                    value={active.media}
+                    onChange={(dataUrl) => patchQuestion(active.id, { media: dataUrl })}
+                    hint="Gambar tampil di atas pertanyaan pada layar host."
+                    height="h-40"
                   />
                 </div>
-
-                <ImagePicker
-                  id="studio-question-image"
-                  label="Gambar pertanyaan (opsional)"
-                  value={active.media}
-                  onChange={(dataUrl) => patchQuestion(active.id, { media: dataUrl })}
-                  hint="Gambar tampil di atas pertanyaan pada layar host."
-                  height="h-40"
-                />
               </Card>
 
               <Card padding="lg" className="flex flex-col gap-4">
@@ -764,7 +856,7 @@ export default function StudioPage({ params = {} }) {
         {/* --------------------------- Panel properti --------------------------- */}
         <aside className="flex flex-col gap-4">
           <Card padding="lg" className="flex flex-col gap-4">
-            <h3 className="text-sm font-bold text-chalk">Pengaturan soal</h3>
+            <h3 className="text-sm font-bold text-chalk">Properti soal</h3>
 
             <Select
               id="studio-time"
@@ -784,15 +876,34 @@ export default function StudioPage({ params = {} }) {
             />
 
             {active ? (
-              <Button
-                variant="danger"
-                full
-                leadingIcon={TrashIcon}
-                disabled={quiz.questions.length <= 1}
-                onClick={() => removeQuestion(active.id)}
-              >
-                Hapus soal ini
-              </Button>
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="secondary"
+                    leadingIcon={PaletteIcon}
+                    onClick={() => setThemesOpen(true)}
+                  >
+                    Tema
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    leadingIcon={CopyIcon}
+                    onClick={() => duplicateQuestion(active.id)}
+                  >
+                    Duplikat
+                  </Button>
+                </div>
+
+                <Button
+                  variant="danger"
+                  full
+                  leadingIcon={TrashIcon}
+                  disabled={quiz.questions.length <= 1}
+                  onClick={() => removeQuestion(active.id)}
+                >
+                  Hapus soal ini
+                </Button>
+              </>
             ) : null}
           </Card>
 
@@ -923,6 +1034,50 @@ export default function StudioPage({ params = {} }) {
         </div>
       </Modal>
 
+      {/* ------------------------------- Modal tema ------------------------------- */}
+      <Modal
+        open={themesOpen}
+        onClose={() => setThemesOpen(false)}
+        title="Tema kuis"
+        description="Memilih latar gradasi untuk kartu soal dan pratinjau."
+        footer={
+          <Button variant="brand" onClick={() => setThemesOpen(false)}>
+            Selesai
+          </Button>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {THEMES.map((theme) => (
+            <button
+              key={theme.id}
+              type="button"
+              onClick={() => setThemeId(theme.id)}
+              aria-pressed={themeId === theme.id}
+              className={
+                'flex flex-col gap-2 rounded-card border p-3 text-left transition-transform hover:-translate-y-px ' +
+                (themeId === theme.id
+                  ? 'border-accent-blue ring-2 ring-accent-blue/40'
+                  : 'border-hairline')
+              }
+            >
+              <span className={'h-16 w-full rounded-panel bg-gradient-to-br ' + theme.gradient} />
+              <span className="text-sm font-bold text-chalk">{theme.label}</span>
+              {themeId === theme.id ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-blue">
+                  <CheckCircleIcon className="h-3.5 w-3.5" />
+                  Dipakai
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+
+        <p className="mt-4 text-xs font-semibold text-chalk-faint">
+          Pilihan tema berlaku selama Studio terbuka. Kolom tema belum ada di database, jadi
+          pilihan ini tidak ikut tersimpan ke server.
+        </p>
+      </Modal>
+
       {/* --------------------------------- Modal simpan --------------------------------- */}
       <Modal
         open={savedOpen}
@@ -968,7 +1123,12 @@ export default function StudioPage({ params = {} }) {
         title="Pratinjau sebagai peserta"
         description={`Tipe: ${TYPE_LABEL[active?.type] || '-'}`}
       >
-        <div className="flex flex-col gap-4">
+        <div
+          className={
+            'flex flex-col gap-4 rounded-card bg-gradient-to-br p-4 lg:p-6 ' +
+            temaAktif(themeId).gradient
+          }
+        >
           {active?.media ? (
             <img
               src={active.media}

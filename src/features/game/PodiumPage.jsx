@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+
 import StageLayout from '../../layouts/StageLayout.jsx'
 import StageTopBar, { StageControls } from '../../components/game/StageTopBar.jsx'
 import { StageLoading, StageError, StageNoSession } from '../../components/game/StageStates.jsx'
@@ -10,6 +12,13 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import { HomeIcon, RocketIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { getStageLeaderboard } from '../../data/api/stage.js'
+import { findCharacter } from '../../data/mock/charactersMock.js'
+
+/*
+ * Panggung 3D jatuh-malas bersama chunk three.js + fiber — hanya diunduh
+ * di halaman podium. Displayan cadangan: podium 2D yang sudah ada.
+ */
+const PodiumCeremony3D = lazy(() => import('../../components/game/PodiumCeremony3D.jsx'))
 
 /**
  * Halaman mandiri: podium akhir sesi.
@@ -35,6 +44,14 @@ export default function PodiumPage({ params = {} }) {
   const { sesi, judul, papan } = data
   const champion = papan[0]
   const rest = papan.slice(3)
+
+  /* Sema untuk ceremoni: tiga besar di podium, sisanya barisan belakang. */
+  const topThree = papan
+    .slice(0, 3)
+    .map((p) => ({ ...p, color: findCharacter(p.characterId).color }))
+  const kerumunan = papan
+    .slice(3)
+    .map((p) => ({ id: p.id, name: p.name, color: findCharacter(p.characterId).color }))
 
   return (
     <StageLayout
@@ -93,7 +110,16 @@ export default function PodiumPage({ params = {} }) {
           />
         ) : (
           <>
-            <PodiumStage players={papan.slice(0, 3)} />
+            <Suspense
+              fallback={<PodiumStage players={topThree} className="w-full max-w-3xl" />}
+            >
+              <PodiumCeremony3D
+                className="h-[360px] w-full max-w-3xl sm:h-[460px]"
+                topThree={topThree}
+                crowd={kerumunan}
+                fallback={<PodiumStage players={topThree} />}
+              />
+            </Suspense>
 
             {rest.length > 0 ? (
               <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">

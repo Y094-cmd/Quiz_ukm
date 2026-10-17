@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { QRCodeCanvas } from 'qrcode.react'
 
 import StageLayout from '../../layouts/StageLayout.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
 import IconButton from '../../components/ui/IconButton.jsx'
+import Modal from '../../components/ui/Modal.jsx'
 import Spinner from '../../components/ui/Spinner.jsx'
+import Switch from '../../components/ui/Switch.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import AnswerTile from '../../components/game/AnswerTile.jsx'
 import AnswerChart from '../../components/game/AnswerChart.jsx'
 import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
+import { findCharacter } from '../../data/mock/charactersMock.js'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
 import QuizPicker from '../../components/library/QuizPicker.jsx'
@@ -20,10 +24,19 @@ import {
   CloseIcon,
   GroupsIcon,
   PlayIcon,
+  SlidersIcon,
   TrophyIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import useGameChannel from '../../lib/useGameChannel.js'
+
+/*
+ * Ceremonia podium 3D dimuat MALAS: tambahan three.js + fiber berada di
+ * chunk terpisah dan hanya diunduh saat sesi benar-benar sampai di podium.
+ * (Berkas ini jangan pernah diekspor dari components/three/index.js —
+ * lihat catatan di berkas itu.).
+ */
+const PodiumCeremony3D = lazy(() => import('../../components/game/PodiumCeremony3D.jsx'))
 import { listMyQuizzes, getQuizWithQuestions } from '../../data/api/quizzes.js'
 import {
   createGameSession,
@@ -78,6 +91,12 @@ export default function HostView({ params = {} }) {
   const [readyLeft, setReadyLeft] = useState(READY_SECONDS)
   const [remaining, setRemaining] = useState(0)
   const [revealed, setRevealed] = useState(false)
+  /* Snapshot peringkat soal SEBELUMNYA — sumber indikator naik/turun. */
+  const [peringkatSebelumnya, setPeringkatSebelumnya] = useState([])
+  /* Kunci ganda: bila layar Hasil sudah terpicu (waktu habis ATAU tombol
+   * Lewati), panggilan berikutnya diabaikan supaya advanceSession tidak
+   * dipanggil dua kali. */
+  const kunciHasil = useRef(false)
 
   /* Daftar kuis milik host, untuk layar pemilihan. */
   const [daftar, setDaftar] = useState([])
@@ -86,8 +105,35 @@ export default function HostView({ params = {} }) {
   /* Kuis terpilih yang belum punya pertanyaan, jadi belum bisa dijalankan. */
   const [tanpaSoal, setTanpaSoal] = useState(null)
 
+  /* -------------------------- Pengaturan permainan -------------------------- */
+  /*
+   * Hanya pengaturan yang BENAR-BENAR berpengaruh pada alur permainan yang
+   * ditawarkan di sini. Yang membutuhkan dukungan dari layar peserta (mis.
+   * mengacak urutan pilihan jawaban agar sama dengan layar peserta) sengaja
+   * tidak ditampilkan, supaya tidak ada tombol yang tidak melakukan apa pun.
+   */
+  const [hostSettingsOpen, setHostSettingsOpen] = useState(false)
+  const [acakSoal, setAcakSoal] = useState(false)
+  const [waktuTanpaBatas, setWaktuTanpaBatas] = useState(false)
+
   const stage = STAGES[stageIndex].id
   const question = questions[questionIndex]
+
+  /* Benar bila SEMUA peserta yang diketahui sudah mengirim jawaban soal ini. */
+  const semuaMenjawab = players.length > 0 && answersIn >= players.length
+
+  /* ---------- Data ceremonia podium 3D (skal warna dari karakter) ---------- */
+  const podiumTopThree = useMemo(
+    () => leaderboard.slice(0, 3).map((p) => ({ ...p, color: findCharacter(p.characterId).color })),
+    [leaderboard]
+  )
+  const podiumKerumunan = useMemo(() => {
+    const diTiang = new Set(leaderboard.slice(0, 3).map((p) => p.id))
+    return players
+      .filter((p) => !diTiang.has(p.id))
+      .map((p) => ({ id: p.id, name: p.name, color: findCharacter(p.characterId).color }))
+  }, [leaderboard, players])
+  const podiumCeremony = podiumTopThree.length > 0
 
   /* ---------------------- Menyiapkan kuis dan sesi host ---------------------- */
   const { loading, error, reload } = useAsync(async () => {
@@ -138,22 +184,71 @@ export default function HostView({ params = {} }) {
     return { tahap: 'sesi' }
   }, [dimintaId])
 
-  /* --------------------------- Langganan Realtime --------------------------- */
+  /* --------------------- Peserta & jawaban: realtime + polling --------------------- */
+
+  /*
+   * Daftar peserta.
+   *
+   * Realtime (onPlayerJoined) dipakai agar nama peserta muncul seketika.
+   * Penghitungan berulang saat lobi adalah jaring pengaman: pengujian nyata
+   * menunjukkan langganan Realtime tidak selalu bertahan, dan lobi tanpa
+   * nama peserta membuat host mengira belum ada yang bergabung.
+   */
+  useEffect(() => {
+    if (!sessionId) return undefined
+
+    let aktif = true
+
+    const periksa = () => {
+      listPlayers(sessionId)
+        .then((rows) => {
+          if (aktif) setPlayers(rows)
+        })
+        .catch(() => {})
+    }
+
+    periksa()
+
+    /*
+     * Daftar diperbarui berkala di SEMUA tahap, bukan hanya lobi. Hitungan
+     * "semua sudah menjawab" membandingkan jawaban masuk dengan jumlah
+     * peserta — daftar yang basi membuat deteksi itu keliru.
+     */
+    const timer = window.setInterval(periksa, 3000)
+    return () => {
+      aktif = false
+      window.clearInterval(timer)
+    }
+  }, [sessionId])
+
+  /* Jumlah jawaban masuk: diambil sebagai angka MUTLAK, bukan +1 per event,
+   * supaya penghitungan berulang dan event Realtime tidak pernah menghitung
+   * ganda. */
+  const segarkanJawaban = useCallback(() => {
+    if (!sessionId || !question) return
+    getAnswerDistribution(sessionId, question.id)
+      .then((rows) => {
+        const total = (rows || []).reduce((sum, row) => sum + (row.count ?? 0), 0)
+        setAnswersIn(total)
+      })
+      .catch(() => {})
+  }, [sessionId, question])
+
+  useEffect(() => {
+    if (stage !== 'question' || !question) return undefined
+    segarkanJawaban()
+    const timer = window.setInterval(segarkanJawaban, 2000)
+    return () => window.clearInterval(timer)
+  }, [stage, question, segarkanJawaban])
+
   const { connected, presenceCount } = useGameChannel(sessionId, {
     onPlayerJoined: () => {
       listPlayers(sessionId).then(setPlayers).catch(() => {})
     },
     onAnswer: () => {
-      setAnswersIn((value) => value + 1)
+      segarkanJawaban()
     },
   })
-
-  // Daftar peserta awal; disegarkan lagi setiap ada yang bergabung.
-  useEffect(() => {
-    if (!sessionId) return undefined
-    listPlayers(sessionId).then(setPlayers).catch(() => {})
-    return undefined
-  }, [sessionId])
 
   /* ------------- Jeda 5 detik sebelum pilihan jawaban ditampilkan ------------- */
   useEffect(() => {
@@ -181,7 +276,18 @@ export default function HostView({ params = {} }) {
 
     setRemaining(question.time)
     setRevealed(false)
-    setAnswersIn(0)
+    kunciHasil.current = false
+
+    /*
+     * answersIn TIDAK dinolkan di sini. Nilainya dimiliki oleh
+     * segarkanJawaban() (angka mutlak dari server); menolaknya ke 0 akan
+     * menghapus jawaban yang sudah masuk sejak soal dimulai.
+     */
+    /*
+     * Waktu tidak terbatas: angka tetap terlihat tetapi tidak pernah menyusut,
+     * dan pengungkapan jawaban menunggu host menekan "Lewati soal".
+     */
+    if (waktuTanpaBatas) return undefined
 
     const timer = setInterval(() => {
       setRemaining((value) => {
@@ -195,7 +301,7 @@ export default function HostView({ params = {} }) {
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [stage, question, optionsVisible])
+  }, [stage, question, optionsVisible, waktuTanpaBatas])
 
   /* ------------------------------ Pindah tahap ------------------------------ */
 
@@ -216,9 +322,32 @@ export default function HostView({ params = {} }) {
     [sessionId]
   )
 
-  const mulaiPermainan = () => pindahTahap('question', 0)
+  const mulaiPermainan = async () => {
+    /*
+     * Urutan soal hanya benar-benar ditukar bila host memintanya. Urutan yang
+     * sudah ditukar berlaku untuk semua peserta karena pindah soal dikendalikan
+     * sesi di server, bukan peramban.
+     */
+    if (acakSoal) {
+      setQuestions((current) => [...current].sort(() => Math.random() - 0.5))
+    }
+    /* Sesi baru: perbandingan peringkat dimulai dari kosong (soal pertama). */
+    setPeringkatSebelumnya([])
+    await pindahTahap('question', 0)
+  }
 
-  const tampilkanHasil = async () => {
+  const tampilkanHasil = useCallback(async () => {
+    /* Kunci ganda: satu soal hanya sekali memicu layar Hasil. */
+    if (kunciHasil.current) return
+    kunciHasil.current = true
+
+    /*
+     * PINDAH TAHAP DULU, data sebaran menyusul — tombol Lewati harus terasa
+     * seketika. Efek polling layar Hasil mengambil sebaran otomatis begitu
+     * stage aktif, jadi grafik tetap terisi meski di sini tidak menunggu.
+     */
+    await pindahTahap('result', questionIndex)
+
     if (question) {
       try {
         setDistribution(await getAnswerDistribution(sessionId, question.id))
@@ -226,10 +355,14 @@ export default function HostView({ params = {} }) {
         setDistribution([])
       }
     }
-    await pindahTahap('result', questionIndex)
-  }
+  }, [sessionId, question, questionIndex, pindahTahap])
 
   const tampilkanPeringkat = async () => {
+    /*
+     * Snapshot: peringkat SAAT INI (hasil soal sebelumnya) disimpan lebih
+     * dulu, baru peringkat baru diambil — dasar indikator ▲/▼ di daftar.
+     */
+    setPeringkatSebelumnya(leaderboard)
     try {
       setLeaderboard(await getLeaderboard(sessionId))
     } catch {
@@ -242,6 +375,7 @@ export default function HostView({ params = {} }) {
     const next = questionIndex + 1
 
     if (next >= questions.length) {
+      setPeringkatSebelumnya(leaderboard)
       try {
         setLeaderboard(await getLeaderboard(sessionId))
       } catch {
@@ -256,6 +390,39 @@ export default function HostView({ params = {} }) {
     setDistribution([])
     await pindahTahap('question', next)
   }
+
+  /* Layar Hasil tetap segar: sebaran diperbarui berkala supaya jawaban yang
+   * diterima server setelah tombol Lewati tetap ikut tergambar. */
+  useEffect(() => {
+    if (stage !== 'result' || !sessionId || !question) return undefined
+
+    const ambil = () => {
+      getAnswerDistribution(sessionId, question.id)
+        .then((rows) => setDistribution(rows || []))
+        .catch(() => {})
+    }
+    ambil()
+    const timer = window.setInterval(ambil, 2500)
+    return () => window.clearInterval(timer)
+  }, [stage, sessionId, question])
+
+  /* ------------- Waktu habis → layar Hasil tampil OTOMATIS ------------- */
+  /*
+   * Dulu: waktu habis hanya "mengungkap" jawaban di layar soal, host harus
+   * menekan tombol sendiri untuk melihat grafik. Sekarang: setelah jeda
+   * 0,8 detik (supaya peserta sempat melihat layar soal berhenti), host
+   * OTOMATIS pindah ke layar Hasil — grafik naik + tanda jawaban benar.
+   * Bila host lebih dulu menekan Lewati, stage berubah dan efek ini
+   * terbereskan (timeout dibatalkan) — tidak ada pindah ganda.
+   */
+  useEffect(() => {
+    if (stage !== 'question' || !revealed) return undefined
+
+    const timer = setTimeout(() => {
+      tampilkanHasil()
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [stage, revealed, tampilkanHasil])
 
   const totalResponses = useMemo(
     () => distribution.reduce((sum, item) => sum + item.count, 0),
@@ -393,29 +560,41 @@ export default function HostView({ params = {} }) {
       <span className="ml-auto flex items-center gap-2">
         {stage === 'question' ? (
           <>
-            <Badge tone={remaining <= 5 ? 'danger' : 'cyan'} size="sm">
-              {revealed ? 'Waktu habis' : `${answersIn} jawaban masuk`}
+            <Badge
+              tone={
+                semuaMenjawab
+                  ? 'success'
+                  : revealed || remaining <= 5
+                    ? 'danger'
+                    : 'cyan'
+              }
+              size="sm"
+            >
+              {semuaMenjawab
+                ? 'Semua peserta sudah menjawab'
+                : revealed
+                  ? 'Waktu habis'
+                  : `${answersIn} jawaban masuk`}
             </Badge>
-            <Button size="sm" variant="secondary" onClick={tampilkanHasil}>
-              Lewati soal
+            <Button
+              size="sm"
+              variant={semuaMenjawab ? 'primary' : 'secondary'}
+              onClick={tampilkanHasil}
+            >
+              {semuaMenjawab ? 'Lewati — tampilkan hasil' : 'Lewati soal'}
             </Button>
           </>
         ) : null}
 
         {stage === 'result' ? (
-          <>
-            <Button size="sm" variant="secondary" onClick={tampilkanPeringkat}>
-              Lihat peringkat
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              trailingIcon={ArrowRightIcon}
-              onClick={soalBerikutnya}
-            >
-              {questionIndex + 1 >= questions.length ? 'Podium' : 'Soal berikutnya'}
-            </Button>
-          </>
+          <Button
+            size="sm"
+            variant="primary"
+            trailingIcon={ArrowRightIcon}
+            onClick={tampilkanPeringkat}
+          >
+            Lanjut
+          </Button>
         ) : null}
 
         {stage === 'leaderboard' ? (
@@ -453,36 +632,74 @@ export default function HostView({ params = {} }) {
         {/* ---------------------------------- Lobi ---------------------------------- */}
         {stage === 'lobby' ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-8">
-            <Card
-              padding="lg"
-              className="flex w-full max-w-3xl flex-col gap-5 sm:flex-row sm:items-center"
-            >
-              <div className="flex flex-1 flex-col gap-1">
-                <p className="text-sm font-bold text-chalk-mute">
-                  Buka <span className="text-chalk">codelabz.id/join</span> lalu masukkan PIN
-                </p>
-                <p className="text-pin mt-1 text-4xl text-accent-cyan sm:text-6xl">{pin}</p>
-                <p className="text-xs text-chalk-faint">Tidak perlu memasang aplikasi</p>
-              </div>
+            {/* -------------------- Kertas "siap bergabung": PIN + QR -------------------- */}
+            <div className="flex w-full max-w-3xl flex-col items-center gap-2">
+              <h2 className="font-display text-3xl font-bold tracking-tight text-chalk sm:text-5xl">
+                Siap bergabung
+              </h2>
+              <p className="text-sm font-semibold text-chalk-mute">
+                Bagikan PIN atau kode QR di bawah kepada kelas Anda.
+              </p>
+            </div>
 
-              <div className="flex shrink-0 items-center gap-3 sm:flex-col">
-                <Badge tone="cyan" dot>
-                  {players.length} peserta
+            <Card padding="none" className="w-full max-w-3xl overflow-hidden">
+              <div className="flex flex-col items-center gap-6 px-6 py-8 sm:flex-row sm:items-center sm:px-10">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-chalk-mute">
+                    Buka{' '}
+                    <span className="text-chalk">{window.location.host}/#/join</span> lalu
+                    masukkan PIN
+                  </p>
+                  <p className="text-pin mt-2 text-5xl leading-none text-accent-cyan sm:text-7xl">
+                    {pin?.slice(0, 3)} {pin?.slice(3)}
+                  </p>
+                  <p className="mt-3 text-xs text-chalk-faint">
+                    Tidak perlu memasang aplikasi — cukup peramban.
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-col items-center gap-2">
+                  <div className="rounded-panel bg-white p-3 shadow-lift">
+                    <QRCodeCanvas
+                      value={`${window.location.origin}/#/join`}
+                      size={132}
+                      level="M"
+                      bgColor="#ffffff"
+                      fgColor="#0B0F19"
+                      aria-label="Kode QR untuk bergabung"
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold text-chalk-faint">
+                    Pindai untuk bergabung
+                  </span>
+                </div>
+              </div>
+            </Card>
+
+            {/* --------------------------- Status menunggu --------------------------- */}
+            <div className="flex w-full max-w-3xl flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge tone={players.length > 0 ? 'success' : 'warning'} dot>
+                  {players.length > 0
+                    ? `${players.length} peserta siap`
+                    : 'Menunggu peserta…'}
                 </Badge>
                 <span className="text-xs font-semibold text-chalk-faint">
                   {presenceCount} terhubung
                 </span>
-              </div>
-            </Card>
 
-            <div className="flex w-full max-w-3xl flex-col gap-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-chalk-faint">
-                Peserta yang bergabung
-              </p>
+                <IconButton
+                  icon={SlidersIcon}
+                  label="Pengaturan permainan"
+                  size="sm"
+                  className="ml-auto"
+                  onClick={() => setHostSettingsOpen(true)}
+                />
+              </div>
 
               {players.length === 0 ? (
                 <p className="py-6 text-center text-sm text-chalk-faint">
-                  Menunggu peserta pertama bergabung...
+                  Nama peserta akan muncul di sini begitu mereka bergabung dengan PIN di atas.
                 </p>
               ) : (
                 <div className="dark-scroll grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
@@ -619,7 +836,7 @@ export default function HostView({ params = {} }) {
               {leaderboard.length === 0 ? (
                 <p className="py-8 text-center text-sm text-chalk-faint">Belum ada skor.</p>
               ) : (
-                <LeaderboardList players={leaderboard} />
+                <LeaderboardList players={leaderboard} prev={peringkatSebelumnya} />
               )}
             </div>
           </div>
@@ -627,7 +844,7 @@ export default function HostView({ params = {} }) {
 
         {/* ---------------------------------- Podium ---------------------------------- */}
         {stage === 'podium' ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-8">
+          <div className="flex flex-1 flex-col items-center justify-center gap-6">
             <div className="flex flex-col items-center gap-2">
               <Badge tone="warning" icon={TrophyIcon}>
                 Sesi selesai
@@ -637,10 +854,56 @@ export default function HostView({ params = {} }) {
               </h2>
             </div>
 
-            <PodiumStage players={leaderboard.slice(0, 3)} />
+            {podiumCeremony ? (
+              <Suspense
+                fallback={
+                  <PodiumStage players={podiumTopThree} className="w-full max-w-3xl" />
+                }
+              >
+                <PodiumCeremony3D
+                  className="h-[360px] w-full max-w-3xl sm:h-[460px]"
+                  topThree={podiumTopThree}
+                  crowd={podiumKerumunan}
+                  fallback={<PodiumStage players={podiumTopThree} />}
+                />
+              </Suspense>
+            ) : (
+              <PodiumStage players={podiumTopThree} />
+            )}
           </div>
         ) : null}
       </div>
+
+      {/* ------------------------ Modal pengaturan permainan ------------------------ */}
+      <Modal
+        open={hostSettingsOpen}
+        onClose={() => setHostSettingsOpen(false)}
+        title="Pengaturan permainan"
+        description="Berlaku untuk sesi ini, dimulai saat permainan dilanjutkan."
+        size="sm"
+        footer={
+          <Button variant="brand" onClick={() => setHostSettingsOpen(false)}>
+            Selesai
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <Switch
+            id="host-acak-soal"
+            checked={acakSoal}
+            onChange={setAcakSoal}
+            label="Acak urutan soal"
+            description="Soal disusun ulang secara acak saat permainan dimulai. Urutan baru berlaku untuk seluruh peserta."
+          />
+          <Switch
+            id="host-waktu"
+            checked={waktuTanpaBatas}
+            onChange={setWaktuTanpaBatas}
+            label="Waktu tidak terbatas"
+            description="Hitung mundur dimatikan. Jawaban benar diungkap saat Anda menekan “Lewati soal”."
+          />
+        </div>
+      </Modal>
     </StageLayout>
   )
 }
