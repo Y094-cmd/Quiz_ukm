@@ -1,7 +1,7 @@
 import { cn } from '../../lib/cn.js'
 import { CheckIcon } from '../common/Icons.jsx'
 import GameAvatar from '../character/GameAvatar.jsx'
-import { lapisanAda } from '../character/lapisanKarakter.js'
+import { lapisanAda, folderDari } from '../character/lapisanKarakter.js'
 
 /**
  * Tampilan karakter peserta.
@@ -45,7 +45,7 @@ export default function CharacterAvatar({
           )}
           aria-hidden="true"
         >
-          <GameAvatar suasana="diam" muat="tinggi" />
+          <GameAvatar suasana="diam" muat="tinggi" folder={folderDari(character?.id) || undefined} />
           {selected ? (
             <span className="absolute -right-1.5 -top-1.5 z-10 grid h-6 w-6 place-items-center rounded-full bg-accent-cyan text-canvas">
               <CheckIcon className="h-3.5 w-3.5" />

@@ -11,7 +11,7 @@ import { CheckCircleIcon, CloseIcon, TrophyIcon } from '../../components/common/
 import { findCharacter } from '../../data/mock/charactersMock.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import GameAvatar from '../../components/character/GameAvatar.jsx'
-import { lapisanAda } from '../../components/character/lapisanKarakter.js'
+import { lapisanAda, folderDari } from '../../components/character/lapisanKarakter.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 import { bacaSesiPeserta, hapusSesiPeserta } from '../../lib/pesertaSesi.js'
 import {
@@ -420,6 +420,7 @@ export default function PlayerView({ navigate }) {
               {lapisanAda(character?.id) ? (
                 <GameAvatar
                   suasana={lastResult.correct ? 'benar' : 'salah'}
+                  folder={folderDari(character?.id) || undefined}
                   className="w-48 sm:w-60"
                 />
               ) : (
