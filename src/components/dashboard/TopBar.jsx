@@ -47,12 +47,20 @@ export default function TopBar({
         />
       </div>
 
-      <div className="ml-auto flex items-center gap-2 md:ml-0">
+      <div className="ml-auto flex min-w-0 items-center gap-2 md:ml-0">
         {actions}
 
         <IconButton icon={BellIcon} label="Notifikasi" />
 
-        <PlayerBadge name={userName} size="sm" className="border-0 bg-transparent px-1 py-0" />
+        {/*
+         * `min-w-0` + `max-w` membuat nama akun terpotong dengan elipsis di
+         * ponsel sempit alih-alih memaksa seluruh halaman melebar 7px.
+         */}
+        <PlayerBadge
+          name={userName}
+          size="sm"
+          className="min-w-0 max-w-[124px] border-0 bg-transparent px-1 py-0 sm:max-w-none"
+        />
       </div>
     </div>
   )
