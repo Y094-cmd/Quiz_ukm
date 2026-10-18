@@ -15,7 +15,7 @@ import useAsync from '../../lib/useAsync.js'
 import { useDisplayName } from '../../lib/auth.js'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
-import { listSessionSummaries } from '../../data/api/reports.js'
+import { listSessionSummaries, getReportOverview } from '../../data/api/reports.js'
 
 /**
  * Halaman Laporan: riwayat sesi kuis yang pernah dijalankan.
@@ -62,6 +62,10 @@ export default function ReportsPage() {
   const { loading, data, error, reload } = useAsync(() => listSessionSummaries(100), [])
   const allSessions = data || []
 
+  /* Ringkasan history penuh dihitung database lewat get_report_overview().
+   * Dipakai untuk tab "Semua"; rentang 7/30 hari tetap dihitung di sini. */
+  const { data: overview } = useAsync(() => getReportOverview(), [])
+
   /** Penyaring rentang waktu, dihitung dari waktu sesi yang sebenarnya. */
   const sessions = useMemo(() => {
     const days = RANGES.find((item) => item.id === range)?.days
@@ -71,6 +75,14 @@ export default function ReportsPage() {
   }, [allSessions, range])
 
   const summary = useMemo(() => {
+    if (range === 'semua' && overview) {
+      return {
+        sessions: overview.totalSessions,
+        participants: overview.totalParticipants,
+        averageAccuracy: overview.averageAccuracy,
+        averageTop: overview.averageTopScore,
+      }
+    }
     if (sessions.length === 0) {
       return { sessions: 0, participants: 0, averageAccuracy: 0, averageTop: 0 }
     }
@@ -84,7 +96,7 @@ export default function ReportsPage() {
         sessions.reduce((sum, item) => sum + item.topScore, 0) / sessions.length
       ),
     }
-  }, [sessions])
+  }, [sessions, range, overview])
 
   const rangeTabs = RANGES.map((item) => ({ id: item.id, label: item.label }))
 
@@ -293,10 +305,13 @@ export default function ReportsPage() {
               ))}
             </div>
 
-            <Card padding="md" variant="plain">
+            <Card padding="md" variant="plain" className="flex flex-wrap items-center gap-3">
+              <Badge tone="cyan" dot>
+                Info
+              </Badge>
               <p className="text-xs text-chalk-mute">
-                Data laporan masih berasal dari berkas simulasi. Angka pada halaman ini belum
-                mencerminkan sesi sungguhan.
+                Ringkasan di atas dihitung server; daftar di bawah diambil lewat RPC
+                get_session_summaries dengan limit 100 sesi terbaru.
               </p>
             </Card>
           </>

@@ -9,11 +9,24 @@ import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
+import Input from '../../components/ui/Input.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
 import Tabs from '../../components/ui/Tabs.jsx'
-import { CloseIcon, LibraryIcon, PlusIcon } from '../../components/common/Icons.jsx'
+import {
+  CloseIcon,
+  FolderIcon,
+  LibraryIcon,
+  PlusIcon,
+  TrashIcon,
+} from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
-import { listReadableQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
+import {
+  deleteQuiz,
+  duplicateQuiz,
+  listReadableQuizzes,
+  setQuizFavorite,
+  updateQuiz,
+} from '../../data/api/quizzes.js'
 import { useDisplayName } from '../../lib/auth.js'
 import toast from '../../components/ui/toast.js'
 
@@ -23,6 +36,9 @@ import toast from '../../components/ui/toast.js'
  * Data diambil dari Supabase. Penyaring dan pencarian tetap berjalan di sisi
  * peramban karena daftar kuis satu pengguna jumlahnya terbatas — jauh lebih
  * responsif daripada meminta ulang ke server pada setiap ketikan.
+ *
+ * Aksi pada kartu (pindah folder, duplikat, hapus) memakai dialog konfirmasi
+ * lokal — destruktif TIDAK dijalankan dari satu klik langsung.
  */
 
 /** Penyaring yang benar-benar punya padanan di database. */
@@ -43,22 +59,32 @@ function applyFilter(items, filterId) {
 export default function LibraryPage() {
   const { name: userName } = useDisplayName()
   const [filter, setFilter] = useState('semua')
+  const [folderFilter, setFolderFilter] = useState('semua')
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  /* Dialog aksi: { jenis: 'hapus' | 'folder', quiz } — null saat tertutup. */
+  const [dialog, setDialog] = useState(null)
+  const [folderText, setFolderText] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const { loading, data, error, reload } = useAsync(() => listReadableQuizzes(), [])
   const items = data || []
+  const folderKu = []
+  items.forEach((quiz) => {
+    if (quiz.folder && !folderKu.includes(quiz.folder)) folderKu.push(quiz.folder)
+  })
 
   const visible = useMemo(() => {
-    const byFilter = applyFilter(items, filter)
+    let hasil = applyFilter(items, filter)
+    if (folderFilter !== 'semua') hasil = hasil.filter((quiz) => quiz.folder === folderFilter)
     const keyword = search.trim().toLowerCase()
-    if (!keyword) return byFilter
-    return byFilter.filter(
+    if (!keyword) return hasil
+    return hasil.filter(
       (quiz) =>
         quiz.title.toLowerCase().includes(keyword) ||
         (quiz.subject || '').toLowerCase().includes(keyword)
     )
-  }, [items, filter, search])
+  }, [items, filter, folderFilter, search])
 
   const toggleFavorite = async (target) => {
     try {
@@ -71,6 +97,60 @@ export default function LibraryPage() {
     } catch (issue) {
       toast.error('Gagal mengubah favorit', issue.message)
     }
+  }
+
+  const duplikatKuis = async (target) => {
+    setBusy(true)
+    try {
+      const salinan = await duplicateQuiz(target.id)
+      toast.info('Kuis diduplikat', salinan.title)
+      setDialog(null)
+      reload()
+    } catch (issue) {
+      toast.error('Gagal menduplikat kuis', issue.message || 'Coba lagi sebentar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const hapusKuis = async (target) => {
+    setBusy(true)
+    try {
+      await deleteQuiz(target.id)
+      toast.info('Kuis dihapus', target.title)
+      setDialog(null)
+      reload()
+    } catch (issue) {
+      const pesan = String(issue.message || '')
+      const kode = /relaten|foreign key/i.test(pesan)
+        ? 'Kuis ini masih punya sesi permainan (riwayat laporan), sehingga tidak boleh dihapus agar riwayat skor peserta tetap utuh.'
+        : issue.message
+      toast.error('Kuis tidak dapat dihapus', kode)
+      setDialog(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pindahFolder = async (target) => {
+    const nilai = folderText.trim().slice(0, 60)
+    setBusy(true)
+    try {
+      await updateQuiz(target.id, { folder: nilai })
+      toast.info(nilai ? 'Kuis dipindahkan' : 'Folder dikosongkan', target.title)
+      setDialog(null)
+      if (folderFilter !== 'semua' && nilai !== folderFilter) setFolderFilter('semua')
+      reload()
+    } catch (issue) {
+      toast.error('Gagal memindahkan kuis', issue.message || 'Coba lagi sebentar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const bukaFolder = (target) => {
+    setFolderText(target.folder || '')
+    setDialog({ jenis: 'folder', quiz: target })
   }
 
   const tabItems = FILTERS.map((item) => ({
@@ -102,7 +182,7 @@ export default function LibraryPage() {
             </h2>
             <p className="text-sm text-chalk-mute">
               {items.length} kuis dapat diakses, {items.filter((quiz) => quiz.favorite).length}{' '}
-              ditandai favorit. Kuis milik pengajar lain yang publik juga tampil di sini.
+              ditandai favorit.{folderKu.length > 0 ? ` ${folderKu.length} folder dipakai.` : ''}
             </p>
           </div>
 
@@ -136,6 +216,32 @@ export default function LibraryPage() {
           ) : null}
         </div>
 
+        {/* ------------------------------ Penyaring folder ------------------------------ */}
+        {folderKu.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-chalk-faint">
+              <FolderIcon className="h-4 w-4" />
+              Folder
+            </span>
+            {['semua', ...folderKu].map((nama) => (
+              <button
+                key={nama}
+                type="button"
+                onClick={() => setFolderFilter(nama)}
+                aria-pressed={folderFilter === nama}
+                className={
+                  'rounded-pill border px-3 py-1.5 text-xs font-bold transition-colors ' +
+                  (folderFilter === nama
+                    ? 'border-transparent bg-accent-cyan/15 text-accent-cyan'
+                    : 'border-hairline text-chalk-mute hover:bg-white/5 hover:text-chalk')
+                }
+              >
+                {nama === 'semua' ? 'Semua folder' : nama}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {/* ---------------------------------- Daftar ---------------------------------- */}
         {error ? (
           <ErrorState
@@ -154,9 +260,11 @@ export default function LibraryPage() {
             icon={LibraryIcon}
             title="Tidak ada kuis pada penyaring ini"
             description={
-              search.trim()
-                ? `Tidak ada kuis yang cocok dengan "${search}". Coba kata kunci atau penyaring lain.`
-                : 'Penyaring ini belum memiliki kuis. Tambahkan kuis baru atau ubah penyaring.'
+              folderFilter !== 'semua'
+                ? `Folder "${folderFilter}" belum memiliki kuis yang cocok dengan penyaring ini.`
+                : search.trim()
+                  ? `Tidak ada kuis yang cocok dengan "${search}". Coba kata kunci atau penyaring lain.`
+                  : 'Penyaring ini belum memiliki kuis. Tambahkan kuis baru atau ubah penyaring.'
             }
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -173,6 +281,7 @@ export default function LibraryPage() {
                   variant="ghost"
                   onClick={() => {
                     setFilter('semua')
+                    setFolderFilter('semua')
                     setSearch('')
                   }}
                 >
@@ -189,12 +298,15 @@ export default function LibraryPage() {
                   key={quiz.id}
                   quiz={quiz}
                   onToggleFavorite={toggleFavorite}
-                  onHost={(quiz) => {
-                    window.location.hash = `/host?quiz=${quiz.id}`
+                  onHost={(target) => {
+                    window.location.hash = `/host?quiz=${target.id}`
                   }}
-                  onEdit={(quiz) => {
-                    window.location.hash = `/studio?quiz=${quiz.id}`
+                  onEdit={(target) => {
+                    window.location.hash = `/studio?quiz=${target.id}`
                   }}
+                  onDuplicate={(target) => duplikatKuis(target)}
+                  onDelete={(target) => setDialog({ jenis: 'hapus', quiz: target })}
+                  onMoveFolder={bukaFolder}
                 />
               ))}
             </div>
@@ -204,12 +316,116 @@ export default function LibraryPage() {
                 Info
               </Badge>
               <p className="text-sm text-chalk-mute">
-              Menampilkan {visible.length} dari {items.length} kuis yang dapat Anda akses.
-            </p>
+                Menampilkan {visible.length} dari {items.length} kuis yang dapat Anda akses.
+              </p>
             </Card>
           </>
         )}
       </div>
+
+      {/* ------------------------- Dialog konfirmasi aksi ------------------------- */}
+      {dialog ? (
+        <div className="fixed inset-0 z-modal">
+          <button
+            type="button"
+            aria-label="Tutup dialog"
+            onClick={() => setDialog(null)}
+            className="absolute inset-0 bg-canvas/80 backdrop-blur-sm"
+          />
+          <div className="absolute inset-x-0 top-16 mx-auto w-full max-w-md px-4 sm:top-28">
+            <Card padding="lg" className="relative flex flex-col gap-4">
+              {dialog.jenis === 'hapus' ? (
+                <>
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-danger/15 text-danger">
+                      <TrashIcon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-lg font-bold text-chalk">
+                        Hapus kuis ini?
+                      </h3>
+                      <p className="mt-1 truncate text-sm text-chalk-mute">
+                        {dialog.quiz.title} — {dialog.quiz.questionCount} soal ikut terhapus.
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs font-semibold text-chalk-faint">
+                    Kuis yang punya riwayat sesi permainan tidak dapat dihapus supaya skor
+                    peserta di Laporan tetap tersimpan.
+                  </p>
+                  <div className="flex flex-col gap-2 sm:flex-row-reverse">
+                    <Button
+                      variant="danger"
+                      full
+                      loading={busy}
+                      onClick={() => hapusKuis(dialog.quiz)}
+                    >
+                      Hapus kuis
+                    </Button>
+                    <Button variant="ghost" full onClick={() => setDialog(null)}>
+                      Batal
+                    </Button>
+                  </div>
+                </>
+              ) : null}
+
+              {dialog.jenis === 'folder' ? (
+                <>
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-accent-cyan/15 text-accent-cyan">
+                      <FolderIcon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-lg font-bold text-chalk">Folder kuis</h3>
+                      <p className="mt-1 truncate text-sm text-chalk-mute">
+                        {dialog.quiz.title}
+                      </p>
+                    </div>
+                  </div>
+                  {folderKu.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {folderKu.map((nama) => (
+                        <button
+                          key={nama}
+                          type="button"
+                          onClick={() => setFolderText(nama)}
+                          className="rounded-pill border border-hairline px-3 py-1.5 text-xs font-bold text-chalk-mute transition-colors hover:bg-white/5 hover:text-chalk"
+                        >
+                          {nama}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <Input
+                    id="folder-nama"
+                    label="Nama folder"
+                    hint="Kosongkan untuk mengeluarkan kuis dari folder. Gunakan chip di atas untuk mengisi cepat dengan nama folder yang sudah dipakai."
+                    value={folderText}
+                    maxLength={60}
+                    onChange={(event) => setFolderText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') pindahFolder(dialog.quiz)
+                    }}
+                  />
+                  <div className="flex flex-col gap-2 sm:flex-row-reverse">
+                    <Button
+                      variant="primary"
+                      full
+                      loading={busy}
+                      onClick={() => pindahFolder(dialog.quiz)}
+                    >
+                      Simpan folder
+                    </Button>
+                    <Button variant="ghost" full onClick={() => setDialog(null)}>
+                      Batal
+                    </Button>
+                  </div>
+                </>
+              ) : null}
+            </Card>
+          </div>
+        </div>
+      ) : null}
 
       {/* Drawer navigasi untuk layar kecil */}
       {drawerOpen ? (

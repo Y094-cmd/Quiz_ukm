@@ -65,8 +65,12 @@ export default function LoginPage({ onExit, params = {} }) {
        * Bila pengguna tadi diarahkan ke sini dari halaman kerja (mis. #/studio),
        * kembalikan dia ke halaman itu. Tanpa ini, ia selalu mendarat di Dasbor
        * dan harus mencari sendiri halaman yang tadi ingin dibuka.
+       *
+       * CATATAN: params sudah didekode useHashRouter lewat URLSearchParams —
+       * decode di sini lagi akan merusak nilai yang mengandung `%` (mis. nilai
+       * acak) atau melempar URIError pada pola yang tidak cocok.
        */
-      const tujuan = params.next ? decodeURIComponent(params.next) : 'dashboard'
+      const tujuan = params.next ? params.next : 'dashboard'
       window.location.hash = `/${tujuan}`
     } catch (issue) {
       toast.error('Gagal masuk', issue.message)

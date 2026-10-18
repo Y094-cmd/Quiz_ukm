@@ -234,6 +234,42 @@ export async function deleteQuiz(quizId) {
 }
 
 /**
+ * Menduplikat kuis milik pengguna: salinan judul + "(salinan)" berisi soal,
+ * pilihan jawaban, dan pengaturan yang sama.
+ *
+ * Status IKUT disalin agar hasilnya tampil apa adanya (aktif tetap aktif).
+ * Favorit TIDAK ikut (favorit itu keputusan pribadi untuk kuis asal) dan folder
+ * sengaja dikosongkan supaya salinan muncul di "Semua".
+ *
+ * Mekaniknya: baca kuis + soal lewat getQuizWithQuestions(), buat kuis kosong,
+ * lalu tulis soalnya lewat saveQuizTree() — id soal berasal tidak dipakai karena
+ * kuis baru memang belum punya soal, sehingga tiap soal diinsert baru.
+ */
+export async function duplicateQuiz(quizId) {
+  const sumber = await getQuizWithQuestions(quizId)
+
+  const salinan = await createQuiz({
+    title: `${sumber.title} (salinan)`.slice(0, 120),
+    description: sumber.description,
+  })
+
+  const soalTanpaId = (sumber.questions || []).map((question) => ({
+    ...question,
+    id: null,
+  }))
+
+  await saveQuizTree(salinan.id, {
+    language: sumber.language,
+    visibility: sumber.visibility,
+    folder: '',
+    subject: sumber.subject,
+    status: sumber.status,
+  }, soalTanpaId)
+
+  return salinan
+}
+
+/**
  * Menyimpan seluruh pohon kuis: kuis, pertanyaan, dan pilihan jawaban.
  *
  * CARA KERJA
@@ -344,5 +380,6 @@ export default {
   updateQuiz,
   setQuizFavorite,
   deleteQuiz,
+  duplicateQuiz,
   saveQuizTree,
 }

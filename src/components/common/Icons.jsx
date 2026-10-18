@@ -427,6 +427,34 @@ export function MailIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+/** Menyalin kuis (duplikat). */
+export function CopyIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="9" y="9" width="11" height="11" rx="2.2" />
+      <path d="M5.5 15H4.8A1.8 1.8 0 013 13.2V4.8A1.8 1.8 0 014.8 3h8.4A1.8 1.8 0 0115 4.8v.7" />
+    </svg>
+  )
+}
+
+/** Menghapus kuis. */
+export function TrashIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M4 7h16M9.5 7V5.2A1.2 1.2 0 0110.7 4h2.6l1.2 1.2V7M6.4 7l.8 12.1a1.4 1.4 0 001.4 1.3h6.8a1.4 1.4 0 001.4-1.3L17.6 7M10 11v6M14 11v6" />
+    </svg>
+  )
+}
+
+/** Wadah folder kuis. */
+export function FolderIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M3.5 6.8A1.8 1.8 0 015.3 5h4.2l2 2.4h7.2a1.8 1.8 0 011.8 1.8v8.9a1.8 1.8 0 01-1.8 1.8H5.3a1.8 1.8 0 01-1.8-1.8V6.8z" />
+    </svg>
+  )
+}
+
 export function CheckCircleIcon({ className = 'w-4 h-4' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...base} strokeWidth={2.2}>

@@ -104,14 +104,14 @@ function Sosok({ warna, munculPada = 0, loncat = false, duaTanganAtas = false })
         <meshStandardMaterial color={pasWarna(warna)} roughness={0.55} />
       </mesh>
 
-      {/* Sepasang telinga (ciri karakter hewan) */}
-      <mesh position={[-0.14, 0.97, 0]}>
-        <sphereGeometry args={[0.08, 14, 14]} />
-        <meshStandardMaterial color={pasWarna(warna)} roughness={0.55} />
+      {/* Antena — menyusul gaya karakter kode 2D (bukan siluet hewan) */}
+      <mesh position={[0, 1.06, 0]}>
+        <cylinderGeometry args={[0.016, 0.016, 0.16, 6]} />
+        <meshStandardMaterial color={pasGelap(warna, 0.8)} roughness={0.6} />
       </mesh>
-      <mesh position={[0.14, 0.97, 0]}>
-        <sphereGeometry args={[0.08, 14, 14]} />
-        <meshStandardMaterial color={pasWarna(warna)} roughness={0.55} />
+      <mesh position={[0, 1.16, 0]}>
+        <sphereGeometry args={[0.045, 14, 14]} />
+        <meshStandardMaterial color={pasWarna(warna)} roughness={0.45} emissive={pasWarna(warna)} emissiveIntensity={0.25} />
       </mesh>
 
       {/* Sepasang mata di sisi depan (+z) — menghadap kamera */}

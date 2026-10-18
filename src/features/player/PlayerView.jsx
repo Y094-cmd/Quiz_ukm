@@ -230,9 +230,45 @@ export default function PlayerView({ navigate }) {
        * memilih tiap jawaban + mana yang benar. Data sebaran dibaca lewat RPC
        * get_answer_distribution yang kebijakannya melayani semua peserta sesi.
        */
-      if (question && sesi) {
-        getAnswerDistribution(sesi.sessionId, question.id).then(setSebaran).catch(() => {})
-        getMyAnswers(sesi.sessionId).then(setAnswers).catch(() => {})
+      if (sesi) {
+        /*
+         * Bila peserta MEMUAT ULANG halaman tepat saat tahap hasil, `question`
+         * masih kosong dan layar utama kosong melompong. Maka: muat soal
+         * berjalan lewat RPC get_current_question (tanpa kunci jawaban),
+         * lalu isi sebaran + hasil jawaban terakhir untuk soal itu.
+         */
+        const segarMuat = !question
+        const isiKonteks = async () => {
+          let soal = question
+          if (!soal) {
+            try {
+              soal = await getCurrentQuestion(sesi.sessionId)
+              if (soal) setQuestion(soal)
+            } catch {
+              /* gagal sesaat: sebaran tetap coba diambil pada giliran berikutnya */
+              return
+            }
+          }
+          if (!soal) return
+
+          getAnswerDistribution(sesi.sessionId, soal.id).then(setSebaran).catch(() => {})
+
+          if (segarMuat) {
+            try {
+              const daftar = await getMyAnswers(sesi.sessionId)
+              setAnswers(daftar)
+              const jawabanSoalIni = daftar.find((item) => item.questionId === soal.id)
+              if (jawabanSoalIni) {
+                setLastResult({ correct: jawabanSoalIni.correct, points: jawabanSoalIni.points })
+              }
+            } catch {
+              /* abaikan — kartu hasil pribadi boleh kosong */
+            }
+          } else {
+            getMyAnswers(sesi.sessionId).then(setAnswers).catch(() => {})
+          }
+        }
+        isiKonteks()
       }
       setStage(STAGE.sebaran)
       return undefined
