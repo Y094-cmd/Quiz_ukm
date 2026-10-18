@@ -30,11 +30,26 @@ export default function Modal({
 }) {
   const panelRef = useRef(null)
 
+  /*
+   * onClose biasanya ditulis inline di induk (`() => setX(false)`) sehingga
+   * identitasnya berubah pada SETIAP render ulang induk — termasuk saat orang
+   * sedang mengetik di dalam modal. Bila efek bergantung padanya, efek tidak
+   * hanya memasang ulang pendengar tombol Escape, tetapi juga menyusun ulang
+   * penjadwalan fokus di bawah: 30 ms kemudian fokus dipindah ke panel dan
+   * ruas yang sedang diketik kehilangan fokus (gejala "ketikan hanya masuk
+   * satu huruf lalu terlepas"). Karena itu identitas terbaru disimpan lewat
+   * ref, dan efek ini hanya bergantung pada `open`.
+   */
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
   useEffect(() => {
     if (!open) return undefined
 
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose?.()
+      if (event.key === 'Escape') onCloseRef.current?.()
     }
 
     const previousOverflow = document.body.style.overflow
@@ -42,14 +57,21 @@ export default function Modal({
     window.addEventListener('keydown', onKeyDown)
 
     // Pindahkan fokus ke dialog agar pembaca layar dan keyboard mengikuti.
-    const focusTimer = window.setTimeout(() => panelRef.current?.focus(), 30)
+    // Hanya bila tidak ada elemen lain yang memegang fokus — bila orang sempat
+    // mengetik dalam sekejap setelah dialog terbuka, ketikannya jangan diganggu.
+    const focusTimer = window.setTimeout(() => {
+      const pemegang = document.activeElement
+      if (!pemegang || pemegang === document.body || pemegang === panelRef.current) {
+        panelRef.current?.focus()
+      }
+    }, 30)
 
     return () => {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKeyDown)
       window.clearTimeout(focusTimer)
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

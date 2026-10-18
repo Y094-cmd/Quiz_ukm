@@ -350,6 +350,18 @@ export default function StudioPage({ params = {} }) {
       target = diminta || semua[0] || (await createQuiz({ title: 'Kuis tanpa judul' }))
     }
 
+    /*
+     * Bila kuis yang benar-benar terbuka tidak sama dengan id pada alamat
+     * (tautan menunjuk kuis milik orang lain, kuis yang sudah dihapus, atau
+     * ?baru=1), tuliskan-ulang alamat ke kuis yang sedang disunting. Tanpa
+     * ini, alamat tetap menunjuk id yang salah — tombol Muat-ulang dan
+     * berganti kuis akan terus menabrak "Kuis tidak ditemukan". replaceState
+     * dipakai agar tidak menambah riwayat dan tidak memicu muat-ulang.
+     */
+    if (dimintaId !== target.id) {
+      window.history.replaceState(null, '', `#/studio?quiz=${target.id}`)
+    }
+
     const lengkap = await getQuizWithQuestions(target.id)
 
     const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
