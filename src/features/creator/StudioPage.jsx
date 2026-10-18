@@ -38,6 +38,12 @@ import {
   saveQuizTree,
 } from '../../data/api/quizzes.js'
 import toast from '../../components/ui/toast.js'
+import {
+  bacaDrafStudio,
+  simpanDrafStudio,
+  hapusDrafStudio,
+  bersihkanDrafStudio,
+} from '../../lib/drafStudio.js'
 
 /**
  * Studio pembuat kuis — mengikuti pola pembuat kuis Kahoot, dengan semua fitur
@@ -318,6 +324,8 @@ export default function StudioPage({ params = {} }) {
   const { loading, error, reload } = useAsync(async () => {
     const semua = await listMyQuizzes()
     setDaftar(semua)
+    /* Draf kuis yang sudah tidak ada lagi tidak perlu menetap di peramban. */
+    bersihkanDrafStudio(semua.map((item) => item.id))
 
     const diminta = dimintaId ? semua.find((item) => item.id === dimintaId) : null
 
@@ -345,11 +353,31 @@ export default function StudioPage({ params = {} }) {
 
     const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
     const berikut = { ...lengkap, questions: pertanyaan }
+    const serverJson = JSON.stringify(berikut)
 
     setQuizId(target.id)
+
+    /*
+     * Draf tahan-refresh: bila pengguna sempat mengetik sesuatu sebelum halaman
+     * ter-refresh, itu masih tersimpan di penyimpanan peramban. Kembalikan dan
+     * tandai sebagai perubahan yang belum disimpan — bukan diam-diam menimpanya.
+     */
+    const draf = bacaDrafStudio(target.id)
+    if (draf && JSON.stringify({ ...draf.quiz, id: berikut.id }) !== serverJson) {
+      setQuiz({ ...draf.quiz, id: berikut.id })
+      const aktifAda = draf.aktifId && draf.quiz.questions.some((q) => q.id === draf.aktifId)
+      setActiveId(aktifAda ? draf.aktifId : draf.quiz.questions[0].id)
+      setSnapshot(serverJson)
+      toast.info(
+        'Draf dipulihkan',
+        'Perubahan sebelum refresh sudah dikembalikan dari penyimpanan peramban. Tekan Simpan untuk menetapkan.'
+      )
+      return target
+    }
+
     setQuiz(berikut)
     setActiveId(pertanyaan[0].id)
-    setSnapshot(JSON.stringify(berikut))
+    setSnapshot(serverJson)
 
     return target
   }, [dimintaId, mintaBaru])
@@ -382,6 +410,8 @@ export default function StudioPage({ params = {} }) {
       )
 
       setSnapshot(JSON.stringify(quiz))
+      /* Draf peramban tidak diperlukan lagi — isi sudah di server. */
+      hapusDrafStudio(quizId)
 
       if (tujuanId) {
         pindahKeKuis(tujuanId)
@@ -406,6 +436,18 @@ export default function StudioPage({ params = {} }) {
    * pekerjaan yang belum disimpan tidak hilang tanpa peringatan.
    */
   const adaPerubahan = snapshot !== '' && snapshot !== JSON.stringify(quiz)
+
+  /*
+   * Draf otomatis: setiap kali isi berbelok dari versi tersimpan, tulis ke
+   * penyimpanan peramban — dengan tunda waktu singkat supaya mengetik cepat
+   * tidak memicu tulisan seribu kali. Tujuannya satu: refresh kapan pun tidak
+   * lagi menghilangkan soal yang belum sempat disimpan.
+   */
+  useEffect(() => {
+    if (!quizId || !adaPerubahan) return undefined
+    const tunda = window.setTimeout(() => simpanDrafStudio(quizId, quiz, activeId), 500)
+    return () => window.clearTimeout(tunda)
+  }, [quiz, activeId, quizId, adaPerubahan])
 
   /*
    * Kepala halaman selalu terlihat, termasuk saat kuis masih dimuat atau gagal
