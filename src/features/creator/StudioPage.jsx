@@ -307,6 +307,7 @@ export default function StudioPage({ params = {} }) {
   const [shuffle, setShuffle] = useState(false)
   const [showRank, setShowRank] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [menyimpanSetelan, setMenyimpanSetelan] = useState(false)
 
   /* Daftar kuis milik pengguna, untuk tombol "Ganti kuis". */
   const [daftar, setDaftar] = useState([])
@@ -389,29 +390,38 @@ export default function StudioPage({ params = {} }) {
    * ke kuis lain ("Simpan lalu ganti") — dalam hal itu halaman tidak perlu
    * memuat ulang kuis yang sedang ditinggalkan.
    */
+  /*
+   * Penggolong inti penyimpanan: diketuk oleh tombol Simpan di halaman dan oleh
+   * tombol "Simpan pengaturan" pada modal Pengaturan — supaya keduanya pasti
+   * menulis ke server, membarui pencuplak, dan merapikan draf peramban.
+   */
+  const kirimPerubahan = async () => {
+    await saveQuizTree(
+      quizId,
+      {
+        title: quiz.title.trim() || 'Kuis tanpa judul',
+        description: quiz.description,
+        cover: quiz.cover,
+        language: quiz.language,
+        visibility: quiz.visibility,
+        folder: quiz.folder,
+        subject: quiz.subject,
+        status: quiz.status,
+      },
+      quiz.questions
+    )
+
+    setSnapshot(JSON.stringify(quiz))
+    /* Draf peramban tidak diperlukan lagi — isi sudah di server. */
+    hapusDrafStudio(quizId)
+  }
+
   const simpan = async (tujuanId = null) => {
     if (!quizId) return
 
     setSaving(true)
     try {
-      await saveQuizTree(
-        quizId,
-        {
-          title: quiz.title.trim() || 'Kuis tanpa judul',
-          description: quiz.description,
-          cover: quiz.cover,
-          language: quiz.language,
-          visibility: quiz.visibility,
-          folder: quiz.folder,
-          subject: quiz.subject,
-          status: quiz.status,
-        },
-        quiz.questions
-      )
-
-      setSnapshot(JSON.stringify(quiz))
-      /* Draf peramban tidak diperlukan lagi — isi sudah di server. */
-      hapusDrafStudio(quizId)
+      await kirimPerubahan()
 
       if (tujuanId) {
         pindahKeKuis(tujuanId)
@@ -425,6 +435,26 @@ export default function StudioPage({ params = {} }) {
       toast.error('Gagal menyimpan', jelaskanGalat(issue.message))
     } finally {
       setSaving(false)
+    }
+  }
+
+  /*
+   * Tombol modal Pengaturan: menyimpan LANGSUNG lalu menutup. Dulu tombol ini
+   * hanya menutup dialog — di desktop, pengguna yang baru mengisi Pengaturan
+   * merasa isian "tidak bisa dipakai" karena tidak ada jejak tersimpan.
+   */
+  const simpanPengaturan = async () => {
+    if (!quizId || menyimpanSetelan) return
+
+    setMenyimpanSetelan(true)
+    try {
+      await kirimPerubahan()
+      setSettingsOpen(false)
+      toast.success('Pengaturan kuis tersimpan', 'Informasi dasar kuis sudah tetap di server.')
+    } catch (issue) {
+      toast.error('Gagal menyimpan pengaturan', jelaskanGalat(issue.message))
+    } finally {
+      setMenyimpanSetelan(false)
     }
   }
 
@@ -1227,14 +1257,19 @@ export default function StudioPage({ params = {} }) {
         onClose={() => setSettingsOpen(false)}
         title="Pengaturan kuis"
         description="Informasi dasar kuis yang berlaku untuk seluruh soal."
+        size="lg"
         footer={
-          <Button variant="brand" onClick={() => setSettingsOpen(false)}>
-            Selesai
+          <Button
+            variant="brand"
+            loading={menyimpanSetelan}
+            onClick={simpanPengaturan}
+          >
+            Simpan pengaturan
           </Button>
         }
       >
-        <div className="flex flex-col gap-5">
-          <div>
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-x-6">
+          <div className="sm:col-span-2">
             <div className="mb-1.5 flex items-baseline justify-between">
               <label htmlFor="studio-title" className="text-sm font-bold text-chalk-soft">
                 Judul
@@ -1253,7 +1288,7 @@ export default function StudioPage({ params = {} }) {
             />
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <div className="mb-1.5 flex items-baseline justify-between">
               <label htmlFor="studio-desc" className="text-sm font-bold text-chalk-soft">
                 Deskripsi
@@ -1275,14 +1310,16 @@ export default function StudioPage({ params = {} }) {
             />
           </div>
 
-          <ImagePicker
-            id="studio-cover"
-            label="Gambar sampul"
-            value={quiz.cover}
-            onChange={(dataUrl) => setQuiz((current) => ({ ...current, cover: dataUrl }))}
-            hint="Tampil pada kartu kuis di Perpustakaan."
-            height="h-36"
-          />
+          <div>
+            <ImagePicker
+              id="studio-cover"
+              label="Gambar sampul"
+              value={quiz.cover}
+              onChange={(dataUrl) => setQuiz((current) => ({ ...current, cover: dataUrl }))}
+              hint="Tampil pada kartu kuis di Perpustakaan."
+              height="h-36"
+            />
+          </div>
 
           <div>
             <p className="mb-1.5 text-sm font-bold text-chalk-soft">Visibilitas</p>
@@ -1322,24 +1359,28 @@ export default function StudioPage({ params = {} }) {
             </div>
           </div>
 
-          <Select
-            id="studio-language"
-            label="Bahasa"
-            options={LANGUAGE_OPTIONS}
-            value={quiz.language}
-            onChange={(event) => setQuiz((current) => ({ ...current, language: event.target.value }))}
-          />
+          <div>
+            <Select
+              id="studio-language"
+              label="Bahasa"
+              options={LANGUAGE_OPTIONS}
+              value={quiz.language}
+              onChange={(event) => setQuiz((current) => ({ ...current, language: event.target.value }))}
+            />
+          </div>
 
-          <Input
-            id="studio-folder"
-            label="Folder"
-            value={quiz.folder}
-            onChange={(event) => setQuiz((current) => ({ ...current, folder: event.target.value }))}
-            placeholder="Contoh: Kelas XI RPL 1"
-            hint="Memudahkan pencarian saat kuis sudah banyak."
-          />
+          <div>
+            <Input
+              id="studio-folder"
+              label="Folder"
+              value={quiz.folder}
+              onChange={(event) => setQuiz((current) => ({ ...current, folder: event.target.value }))}
+              placeholder="Contoh: Kelas XI RPL 1"
+              hint="Memudahkan pencarian saat kuis sudah banyak."
+            />
+          </div>
 
-          <div className="flex flex-col gap-4 rounded-panel border border-hairline bg-surface-soft p-4">
+          <div className="flex flex-col gap-4 rounded-panel border border-hairline bg-surface-soft p-4 sm:col-span-2">
             <p className="text-sm font-bold text-chalk">Preferensi permainan langsung</p>
             <Switch
               id="studio-shuffle"
