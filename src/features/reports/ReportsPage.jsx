@@ -336,7 +336,9 @@ export default function ReportsPage() {
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-chalk">{detail.quizTitle}</h3>
-                <p className="mt-1 text-xs font-semibold text-chalk-faint">{detail.playedAt}</p>
+                <p className="mt-1 text-xs font-semibold text-chalk-faint">
+                  {formatWaktu(detail.playedAt)}
+                </p>
               </div>
               <IconButton icon={CloseIcon} label="Tutup" size="sm" onClick={() => setDetail(null)} />
             </div>
@@ -345,9 +347,9 @@ export default function ReportsPage() {
               {[
                 ['Peserta', detail.participants],
                 ['Ketepatan', detail.accuracy + '%'],
-                ['Skor tertinggi', detail.topScore.toLocaleString('id-ID')],
+                ['Skor tertinggi', (detail.topScore ?? 0).toLocaleString('id-ID')],
                 ['Pemenang', detail.topPlayer],
-                ['Rata-rata skor', detail.averageScore.toLocaleString('id-ID')],
+                ['Rata-rata skor', (detail.averageScore ?? 0).toLocaleString('id-ID')],
                 ['Durasi', detail.duration],
               ].map(([label, value]) => (
                 <div

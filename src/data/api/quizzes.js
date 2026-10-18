@@ -36,6 +36,22 @@ function mapQuiz(row) {
     ? row.questions[0]?.count ?? 0
     : row.questions?.count ?? 0
 
+  /*
+   * Tanggal untuk manusia, bukan untuk berkas log — "18 Okt 2026", bukan
+   * `2026-10-18T02:58:00.94321+00:00`. Angka AM/PM & zona tak perlu di kartu;
+   * detail penuh tetap ada di createdAt/updatedAt (ISO) bila dibutuhkan.
+   */
+  const formatTanggalPendek = (iso) => {
+    if (!iso) return ''
+    const tanggal = new Date(iso)
+    if (Number.isNaN(tanggal.getTime())) return ''
+    return tanggal.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+  }
+
   return {
     id: row.id,
     title: row.title,
@@ -50,6 +66,7 @@ function mapQuiz(row) {
     plays: row.plays ?? 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    updatedAtTampil: formatTanggalPendek(row.updated_at),
     questionCount,
   }
 }
