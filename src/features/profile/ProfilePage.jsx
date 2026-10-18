@@ -12,10 +12,10 @@ import Select from '../../components/ui/Select.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
 import ImagePicker from '../../components/common/ImagePicker.jsx'
-import PlayerBadge from '../../components/game/PlayerBadge.jsx'
-import { CloseIcon, CheckIcon, TrophyIcon } from '../../components/common/Icons.jsx'
+import { CloseIcon, CheckIcon } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { getMyProfile, updateMyProfile } from '../../data/api/profile.js'
+import { initialsOf } from '../../components/game/PlayerBadge.jsx'
 import { signOut } from '../../lib/auth.js'
 import { RULES, validate } from '../../lib/validators.js'
 import toast from '../../components/ui/toast.js'
@@ -143,6 +143,10 @@ export default function ProfilePage() {
                 onChange={(dataUrl) => setForm((current) => ({ ...current, avatarUrl: dataUrl }))}
                 height="h-36"
               />
+              <p className="-mt-3 text-xs leading-relaxed text-chalk-mute">
+                Foto untuk sementara tersimpan di perangkat ini; ikut turun ke semua perangkat
+                Anda setelah penyimpanan gambar diaktifkan.
+              </p>
 
               <Input
                 id="profile-name"
@@ -196,17 +200,35 @@ export default function ProfilePage() {
             {/* --------------------------------- Ringkasan --------------------------------- */}
             <aside className="flex flex-col gap-4">
               <Card padding="lg" className="flex flex-col items-center gap-4 text-center">
-                <PlayerBadge
-                  name={form.displayName || 'Pengguna'}
-                  size="lg"
-                  className="w-full justify-center border-0 bg-transparent px-0"
-                />
+                {/*
+                 * Susunan baru: satu blok identitas — avatar besar di tengah, lalu
+                 * nama SEKALI, email, dan lencana jenis akun. Versi lama memakai
+                 * PlayerBadge (avatar + nama) LALU menulis nama lagi di bawahnya,
+                 * sehingga nama tampil dua kali — terlihat berisik terutama saat
+                 * belum ada foto profil.
+                 */}
+                {form.avatarUrl ? (
+                  <img
+                    src={form.avatarUrl}
+                    alt="Foto profil"
+                    className="h-20 w-20 rounded-full border border-hairline object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="grid h-20 w-20 place-items-center rounded-full border border-accent-blue/35 bg-accent-blue/20 text-xl font-extrabold text-accent-blue"
+                  >
+                    <span className="leading-none">{initialsOf(form.displayName || 'Pengguna')}</span>
+                  </span>
+                )}
 
-                <div className="flex flex-col gap-1">
-                  <p className="font-display text-base font-bold text-chalk">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="truncate font-display text-base font-bold text-chalk">
                     {form.displayName || 'Tanpa nama'}
                   </p>
-                  <p className="text-xs font-semibold text-chalk-faint">{data?.email || '—'}</p>
+                  <p className="truncate text-xs font-semibold text-chalk-faint">
+                    {data?.email || '—'}
+                  </p>
                 </div>
 
                 {data?.isAnonymous ? (
@@ -218,17 +240,6 @@ export default function ProfilePage() {
                     Akun pengajar
                   </Badge>
                 )}
-              </Card>
-
-              <Card padding="lg" className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <TrophyIcon className="h-4 w-4 text-warning" />
-                  <h3 className="text-sm font-bold text-chalk">Status akun</h3>
-                </div>
-                <p className="text-xs leading-relaxed text-chalk-mute">
-                  Foto profil masih disimpan di memori peramban. Penyimpanan berkas ke server
-                  menunggu bucket Storage dikonfigurasi.
-                </p>
               </Card>
 
               <Card padding="lg" className="flex flex-col gap-3">
