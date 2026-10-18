@@ -266,6 +266,17 @@ export default function PlayerView({ navigate }) {
 
           getAnswerDistribution(sesi.sessionId, soal.id).then(setSebaran).catch(() => {})
 
+          /*
+           * Skor ikut disegarkan. Tanpa ini, peserta yang memuat ulang halaman
+           * tepat pada tahap hasil menjumpai HUD 0 selama sesi berlangsung,
+           * meski kartu "Jawabanmu benar" tetap memperlihatkan poin lama.
+           */
+          getMyPlayer(sesi.sessionId)
+            .then((saya) => {
+              if (saya) setScore(saya.score)
+            })
+            .catch(() => {})
+
           if (segarMuat) {
             try {
               const daftar = await getMyAnswers(sesi.sessionId)
@@ -602,10 +613,16 @@ export default function PlayerView({ navigate }) {
               </div>
             ) : null}
 
-            <Card padding="md" className="flex flex-1 flex-col">
+            {/*
+             * Petak grafik diberi tinggi TETAP (h-64/h-72), bukan min-h + flex-1.
+             * Tinggi turunan flex membuat persentase tinggi batang di dalam
+             * AnswerChart kolap ke nol — itulah kotak kosong raksasa dengan
+             * isi tergantung di atas yang pernah muncul di layar peserta.
+             */}
+            <Card padding="md" className="flex flex-col">
               <h2 className="font-display text-base font-bold text-chalk">Berapa yang memilih</h2>
               <p className="mb-3 text-xs text-chalk-faint">Lingkaran ✓ menandai jawaban yang benar.</p>
-              <div className="min-h-[12rem] flex-1">
+              <div className="h-64 shrink-0 sm:h-72">
                 <AnswerChart items={sebaran} />
               </div>
             </Card>
