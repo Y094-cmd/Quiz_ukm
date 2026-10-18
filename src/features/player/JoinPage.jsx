@@ -162,7 +162,7 @@ export default function JoinPage({ params = {}, navigate }) {
 
         <p className="flex items-center gap-2 text-center text-xs font-semibold text-chalk-faint">
           <BoltIcon className="h-4 w-4 text-accent-cyan" />
-          Tanpa pemasangan aplikasi · karakter dipilih otomatis
+          Tanpa pemasangan aplikasi · karakter dapat diganti di ruang tunggu
         </p>
       </main>
     </div>

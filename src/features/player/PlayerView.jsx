@@ -24,6 +24,8 @@ import {
   getSession,
 } from '../../data/api/game.js'
 import toast from '../../components/ui/toast.js'
+import PodiumCadangan2D from '../../components/game/PodiumCadangan2D.jsx'
+import panaskanPodium3D from '../../lib/panaskanPodium3D.js'
 
 /*
  * Podium 3D jatuh-malas: seluruh pustaka 3D (three.js) hanya diunduh saat
@@ -58,6 +60,17 @@ const STAGE = {
 
 export default function PlayerView({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
+
+  /*
+   * Pemanasan panggung 3D: mulai unduh chunk three.js SEJAK peserta masuk
+   * sesi, bukan saat layar podium muncul — diperangkat lambat, unduhan di
+   * akhir membuat podium 2D "menginap" lama tanpa penjelasan.
+   */
+  useEffect(() => {
+    if (!sesi) return undefined
+    panaskanPodium3D()
+    return undefined
+  }, [sesi])
 
   /*
    * Pengaturan host dari sesi (kolom prefs) yang dibaca saat bergabung:
@@ -743,7 +756,7 @@ export default function PlayerView({ navigate }) {
                 <BrandLoader label="Menyiapkan panggung juara" />
               </div>
             ) : (
-              <Suspense fallback={<PodiumStage players={topTiga} className="w-full" />}>
+              <Suspense fallback={<PodiumCadangan2D players={topTiga} className="w-full" />}>
                 <PodiumCeremony3D
                   className="h-[320px] w-full sm:h-[420px]"
                   topThree={topTiga}

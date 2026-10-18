@@ -4,6 +4,7 @@ import StageLayout from '../../layouts/StageLayout.jsx'
 import StageTopBar, { StageControls } from '../../components/game/StageTopBar.jsx'
 import { StageLoading, StageError, StageNoSession } from '../../components/game/StageStates.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
+import PodiumCadangan2D from '../../components/game/PodiumCadangan2D.jsx'
 import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -111,7 +112,9 @@ export default function PodiumPage({ params = {} }) {
         ) : (
           <>
             <Suspense
-              fallback={<PodiumStage players={topThree} className="w-full max-w-3xl" />}
+              fallback={
+                <PodiumCadangan2D players={topThree} className="w-full max-w-3xl" />
+              }
             >
               <PodiumCeremony3D
                 className="h-[360px] w-full max-w-3xl sm:h-[460px]"

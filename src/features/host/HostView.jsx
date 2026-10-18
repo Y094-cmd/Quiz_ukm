@@ -14,6 +14,8 @@ import AnswerTile from '../../components/game/AnswerTile.jsx'
 import AnswerChart from '../../components/game/AnswerChart.jsx'
 import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
+import PodiumCadangan2D from '../../components/game/PodiumCadangan2D.jsx'
+import panaskanPodium3D from '../../lib/panaskanPodium3D.js'
 import { findCharacter } from '../../data/mock/charactersMock.js'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
@@ -283,6 +285,17 @@ export default function HostView({ params = {} }) {
   useEffect(() => {
     if (stage !== 'lobby') setPosterAktif(false)
   }, [stage])
+
+  /*
+   * Pemanasan panggung 3D: mulai unduh chunk three.js SEJAK SESI DIBUAT —
+   * saat layar podium tampil, unduhan sudah beres sehingga perangkat dengan
+   * jaringan lambat tidak berakhir lama di podium 2D.
+   */
+  useEffect(() => {
+    if (!pin) return undefined
+    panaskanPodium3D()
+    return undefined
+  }, [pin])
 
   /* Pengaturan lapis 2: prefs dikirim ke sesi (konsumsi halaman peserta). */
   useEffect(() => {
@@ -1366,7 +1379,7 @@ export default function HostView({ params = {} }) {
             {podiumCeremony ? (
               <Suspense
                 fallback={
-                  <PodiumStage players={podiumTopThree} className="w-full max-w-3xl" />
+                  <PodiumCadangan2D players={podiumTopThree} className="w-full max-w-3xl" />
                 }
               >
                 <PodiumCeremony3D

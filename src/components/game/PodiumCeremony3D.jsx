@@ -459,7 +459,7 @@ export default function PodiumCeremony3D({
               className="absolute inset-0"
               dpr={[1, 1.75]}
               camera={{ position: [0, 2.0, 6.1], fov: 42 }}
-              gl={{ antialias: true, powerPreference: 'high-performance' }}
+              gl={{ antialias: true }}
               frameloop="always"
             >
               <Panggung
