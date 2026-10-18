@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -11,6 +11,7 @@ import TimerRing from '../../components/game/TimerRing.jsx'
 import { EyeOffIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import { findCharacter } from '../../data/mock/charactersMock.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
+import PodiumStage from '../../components/game/PodiumStage.jsx'
 import useGameChannel from '../../lib/useGameChannel.js'
 import { bacaSesiPeserta, hapusSesiPeserta } from '../../lib/pesertaSesi.js'
 import {
@@ -23,6 +24,12 @@ import {
   getSession,
 } from '../../data/api/game.js'
 import toast from '../../components/ui/toast.js'
+
+/*
+ * Podium 3D jatuh-malas: seluruh pustaka 3D (three.js) hanya diunduh saat
+ * peserta mencapai layar akhir. Cadangan bila WebGL tak tersedia: podium 2D.
+ */
+const PodiumCeremony3D = lazy(() => import('../../components/game/PodiumCeremony3D.jsx'))
 
 /**
  * Halaman menjawab soal untuk peserta — PUBLIK, tanpa sidebar.
@@ -40,8 +47,7 @@ import toast from '../../components/ui/toast.js'
 const STAGE = {
   menunggu: 'menunggu',
   question: 'question',
-  feedback: 'feedback',
-  /* Layar sebaran: host menampilkan hasil satu soal (jumlah pemilih tiap
+  feedback: 'feedback',  /* Layar sebaran: host menampilkan hasil satu soal (jumlah pemilih tiap
    * jawaban + mana yang benar). Peserta hanya MELIHAT — host yang lanjut. */
   sebaran: 'sebaran',
   /* Layar peringkat sementara di perangkat peserta (tujuan: main tanpa
@@ -100,6 +106,30 @@ export default function PlayerView({ navigate }) {
   /* Posisi peserta sendiri pada papan peringkat sementara (0 = belum ada). */
   const posisiKu = leaderboard.findIndex((row) => row.id === sesi?.playerId) + 1
   const dalamDelapan = leaderboard.slice(0, 8).some((row) => row.id === sesi?.playerId)
+
+  /* Tiga besar untuk panggung podium pada layar akhir (juara → tempat ketiga),
+   * sisanya jadi barisan kerumunan di belakang. Warna dari karakter tiap
+   * peserta supaya tampilan 3D dan 2D cocok dengan lobi. */
+  const topTiga = useMemo(
+    () =>
+      leaderboard
+        .slice(0, 3)
+        .map((row) => ({
+          name: row.name,
+          score: row.score,
+          color: findCharacter(row.characterId).color,
+        })),
+    [leaderboard]
+  )
+  const kerumunan = useMemo(
+    () =>
+      leaderboard.slice(3).map((row) => ({
+        id: row.id,
+        name: row.name,
+        color: findCharacter(row.characterId).color,
+      })),
+    [leaderboard]
+  )
 
   const pindah = useCallback(
     (tujuan) => {
@@ -669,27 +699,58 @@ export default function PlayerView({ navigate }) {
 
         {/* ------------------------------ Selesai ------------------------------ */}
         {stage === STAGE.finished ? (
-          <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 text-center">
-            <span className="grid h-20 w-20 place-items-center rounded-full border border-warning/40 bg-warning/12">
-              <TrophyIcon className="h-9 w-9 text-warning" />
-            </span>
+          <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
+            {/* Panggung podium 3D = sama dengan layar host, plus lampu sorot.
+                Mobile: tinggi wadah disusutkan; WebGL tak ada → podium 2D. */}
+            {leaderboard.length === 0 ? (
+              <div className="py-16">
+                <BrandLoader label="Menyiapkan panggung juara" />
+              </div>
+            ) : (
+              <Suspense fallback={<PodiumStage players={topTiga} className="w-full" />}>
+                <PodiumCeremony3D
+                  className="h-[320px] w-full sm:h-[420px]"
+                  topThree={topTiga}
+                  crowd={kerumunan}
+                  fallback={<PodiumStage players={topTiga} className="w-full" />}
+                />
+              </Suspense>
+            )}
 
             <div className="flex flex-col gap-2">
               <h1 className="font-display text-2xl font-bold text-chalk">Sesi selesai!</h1>
-              <p className="text-sm text-chalk-mute">Kerja bagus, {sesi.nickname}.</p>
+              <p className="text-sm text-chalk-mute">
+                Kerja bagus, {sesi.nickname}.
+                {posisiKu > 0 ? (
+                  <>
+                    {' '}
+                    Posisi akhir kamu{' '}
+                    <span className="font-bold text-warning">
+                      No. {posisiKu} dari {leaderboard.length} peserta
+                    </span>
+                    .
+                  </>
+                ) : null}
+              </p>
             </div>
 
             <Card padding="lg" className="w-full">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="flex flex-col gap-1">
                   <span className="text-xs font-bold text-chalk-faint">Total skor</span>
-                  <span className="font-mono text-2xl font-bold text-accent-cyan">
+                  <span className="font-mono text-xl font-bold text-accent-cyan sm:text-2xl">
                     {score.toLocaleString('id-ID')}
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-xs font-bold text-chalk-faint">Jawaban benar</span>
-                  <span className="font-mono text-2xl font-bold text-success">{benar}</span>
+                  <span className="font-mono text-xl font-bold text-success sm:text-2xl">{benar}</span>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs font-bold text-chalk-faint">Peringkat</span>
+                  <span className="font-mono text-xl font-bold text-warning sm:text-2xl">
+                    {posisiKu > 0 ? posisiKu : '—'}
+                  </span>
                 </div>
               </div>
             </Card>
