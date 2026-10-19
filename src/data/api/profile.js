@@ -38,7 +38,12 @@ export async function getMyProfile() {
         .from('profiles')
         .insert({
           id: user.id,
-          display_name: user.user_metadata?.display_name || user.email?.split('@')[0] || 'Pengguna',
+          display_name:
+            user.user_metadata?.display_name ||
+            user.user_metadata?.full_name ||
+            user.user_metadata?.name ||
+            user.email?.split('@')[0] ||
+            'Pengguna',
         })
         .select('id, display_name, role, workplace, avatar_url, created_at')
         .single()

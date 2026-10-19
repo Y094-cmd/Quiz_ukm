@@ -13,7 +13,7 @@ import AppRouter from './app/AppRouter.jsx'
  *   #/studio    studio pembuat kuis
  *   #/host      lobi host dengan Game PIN
  *   #/game      layar permainan host
- *   #/system    design system (internal, Phase 1)
+ *   #/system    design system (internal)
  */
 export default function App() {
   return <AppRouter />

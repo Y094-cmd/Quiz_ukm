@@ -13,17 +13,9 @@ export default defineConfig({
   assetsInclude: ['**/*.glb', '**/*.gltf'],
 
   /*
-   * Vite secara bawaan MENGOSONGKAN folder `dist` sebelum menulis hasil build.
-   * Di lingkungan pengembangan ini, penghapusan massal folder ditahan oleh
-   * pengaman sandbox (`SAFE_DELETE_BULK_GUARD_ERROR`), sehingga build gagal
-   * tepat di langkah awal — padahal berkas hasilnya sendiri sudah benar.
-   *
-   * Karena itu folder dibiarkan tidak dikosongkan. Nama berkas hasil build
-   * memuat hash isi, dan `dist/index.html` selalu ditulis ulang, sehingga
-   * berkas lama TIDAK PERNAH dimuat halaman — hanya menumpuk di disk.
-   *
-   * Untuk membersihkannya, jalankan di terminal Anda sendiri:
-   *   rm -rf dist
+   * `dist` tidak dikosongkan otomatis (penghapusan massal ditahan pengaman
+   * sandbox). Nama berkas ber-hash membuat berkas lama tidak pernah dimuat —
+   * hanya menumpuk; bersihkan manual dengan `rm -rf dist` bila perlu.
    */
   build: {
     emptyOutDir: false,

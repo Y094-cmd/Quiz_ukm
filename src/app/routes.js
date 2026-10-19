@@ -18,20 +18,14 @@ import QuestionResultPage from '../features/game/QuestionResultPage.jsx'
 import LeaderboardPage from '../features/game/LeaderboardPage.jsx'
 import PodiumPage from '../features/game/PodiumPage.jsx'
 
-/**
- * Halaman internal dimuat malas agar tidak membebani bundel awal.
- * Pola ini juga dipakai untuk halaman berat 3D pada Phase 3.
- */
+/** Halaman internal dimuat malas agar tidak membebani bundel awal. */
 const DesignSystemPage = lazy(() => import('../features/system/DesignSystemPage.jsx'))
 const NotFoundPage = lazy(() => import('../features/system/NotFoundPage.jsx'))
 
 /**
  * Daftar route terpusat CodeLabz Quiz.
  *
- * layout:
- *   dev   latar gelap (identitas Cyber-Arcade) — dipakai hampir semua halaman
- *   bare  pembungkus lama berlatar putih — hanya untuk halaman yang belum
- *         dimigrasikan (saat ini: wizard registrasi)
+ * layout: 'dev'  latar gelap (identitas Cyber-Arcade) — seluruh halaman
  *
  * props  diteruskan langsung ke komponen halaman.
  * hidden true berarti route tetap dapat diakses lewat alamat, tetapi tidak
@@ -238,8 +232,5 @@ const ROUTE_MAP = ROUTES.reduce((accumulator, route) => {
 export function getRoute(path) {
   return ROUTE_MAP[path] || NOT_FOUND_ROUTE
 }
-
-/** Route yang layak ditampilkan pada daftar navigasi. */
-export const VISIBLE_ROUTES = ROUTES.filter((route) => !route.hidden && !route.legacy)
 
 export default ROUTES

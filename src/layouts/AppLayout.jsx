@@ -3,9 +3,9 @@ import { cn } from '../lib/cn.js'
 /**
  * Layout aplikasi: sidebar tetap di kiri (desktop) + bilah atas + konten.
  *
- * Dipakai halaman kerja seperti Creator Dashboard dan Quiz Library pada
- * Phase 2. Sidebar disembunyikan di bawah breakpoint lg; halaman yang
- * membutuhkan drawer di ponsel dapat merender `mobileSidebar` sendiri.
+ * Dipakai halaman kerja (dasbor, perpustakaan, studio). Sidebar disembunyikan
+ * di bawah breakpoint lg; halaman yang membutuhkan drawer di ponsel dapat
+ * merender `mobileSidebar` sendiri.
  */
 export default function AppLayout({
   sidebar = null,

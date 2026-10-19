@@ -4,10 +4,10 @@
  */
 
 export const userTypes = [
-  { id: 'teacher', label: 'Pengajar', color: '#FB7185', shape: 'triangle' },
-  { id: 'professional', label: 'Profesional', color: '#3B82F6', shape: 'square' },
-  { id: 'student', label: 'Pelajar', color: '#FBBF24', shape: 'diamond' },
-  { id: 'family', label: 'Keluarga & teman', color: '#34D399', shape: 'circle' },
+  { id: 'pengajar', label: 'Pengajar', color: '#FB7185', shape: 'triangle' },
+  { id: 'profesional', label: 'Profesional', color: '#3B82F6', shape: 'square' },
+  { id: 'pelajar', label: 'Pelajar', color: '#FBBF24', shape: 'diamond' },
+  { id: 'keluarga', label: 'Keluarga & teman', color: '#34D399', shape: 'circle' },
 ]
 
 export const workplaces = [

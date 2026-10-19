@@ -255,7 +255,7 @@ sama dengan yang sudah divalidasi di frontend (`src/lib/imageFile.js`).
 
 | Tahap | Isi | Bergantung pada |
 |---|---|---|
-| **5** | `.env.example`, panduan konfigurasi, kredensial Anda | Dokumen ini |
+| **5** | Berkas `.env` lokal, panduan konfigurasi, kredensial Anda | Dokumen ini |
 | **6** | Pasang SDK, modul klien Supabase, sambungkan Studio/Dasbor/Perpustakaan/Laporan ke data nyata, autentikasi | Migrasi dijalankan + kredensial |
 | **7** | Sambungkan Host View & Player View ke Realtime; hapus simulasi timer | Tahap 6 |
 | **8** | Uji dua peramban sungguhan, uji beban, perbaikan | Tahap 7 |

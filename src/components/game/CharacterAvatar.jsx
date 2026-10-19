@@ -10,11 +10,11 @@ import { CheckIcon } from '../common/Icons.jsx'
  * podium: badan sederhana berwarna + wajah + satu kelengkapan khas.
  *
  * Tidak ada satu pun berkas gambar di sini — seluruh bentuk dihitung dari data
- * karakter { color, bentuk, akses } di charactersMock.js, jadi menambah menu
+ * karakter { color, bentuk, akses } di karakterPeserta.js, jadi menambah menu
  * karakter baru tidak butuh aset sama sekali.
  *
  * Prop:
- *   character — entri CHARACTERS (lihat charactersMock.js)
+ *   character — entri CHARACTERS (lihat karakterPeserta.js)
  *   ekspresi  — 'diam' | 'senang' | 'sedih' (dipakai layar umpan balik)
  *   size      — 'xs' | 'sm' | 'md' | 'lg'
  *   showName  — tampilkan label nama kecil di bawah avatar

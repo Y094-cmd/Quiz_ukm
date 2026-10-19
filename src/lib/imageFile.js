@@ -6,8 +6,7 @@
  * CATATAN PENTING
  * ---------------
  * Data URL hanya tersimpan di memori peramban dan hilang saat halaman dimuat
- * ulang. Pada Phase 6 berkas akan diunggah ke penyimpanan objek di server dan
- * yang disimpan hanya tautannya.
+ * ulang. Bila unggahan server aktif, yang disimpan hanyalah tautan berkasnya.
  */
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024 // 2 MB

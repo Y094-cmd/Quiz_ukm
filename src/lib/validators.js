@@ -2,8 +2,8 @@
  * Validasi masukan di sisi klien.
  *
  * PENTING: validasi ini hanya untuk kenyamanan pengguna (umpan balik cepat).
- * Server tetap WAJIB memvalidasi ulang seluruh masukan pada Phase 6/7 —
- * validasi di frontend tidak boleh dianggap sebagai pengaman.
+ * Server tetap WAJIB memvalidasi ulang seluruh masukan — validasi di frontend
+ * tidak boleh dianggap sebagai pengaman.
  */
 
 export const RULES = {

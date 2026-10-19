@@ -10,7 +10,7 @@ import FooterSection from './sections/FooterSection.jsx'
 /**
  * Landing page publik CodeLabz Quiz.
  *
- * Memakai PublicLayout (header + footer) dari fondasi Phase 1.
+ * Memakai PublicLayout (header + footer).
  * Urutan bagian: hero -> fitur -> pengalaman host & player -> cara kerja
  * -> ajakan bertindak -> footer.
  */

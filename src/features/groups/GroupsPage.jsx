@@ -228,12 +228,6 @@ export default function GroupsPage() {
           </div>
         )}
 
-        <Card padding="md" variant="plain">
-          <p className="text-xs text-chalk-mute">
-            Daftar grup dan anggota masih berasal dari berkas simulasi. Undangan, izin akses, dan
-            penyimpanan anggota sungguhan menunggu backend pada Phase 6.
-          </p>
-        </Card>
       </div>
 
       {/* Panel detail grup */}

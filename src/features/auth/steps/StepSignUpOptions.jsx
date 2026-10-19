@@ -4,15 +4,7 @@ import Input from '../../../components/ui/Input.jsx'
 import { GoogleIcon } from '../../../components/common/Icons.jsx'
 import { useEnabledProviders } from '../../../lib/auth.js'
 
-/**
- * Langkah 1: pilihan metode pendaftaran.
- *
- * CATATAN SIMULASI
- * ----------------
- * Pendaftaran Google maupun email belum terhubung ke penyedia identitas mana
- * pun. Keduanya hanya melanjutkan wizard. Integrasi autentikasi sungguhan
- * dikerjakan pada Phase 6.
- */
+/** Langkah 1: pilihan metode pendaftaran (Google atau email). */
 export default function StepSignUpOptions({ data, patch, onSubmit, onGoogle }) {
   const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())
   const passwordValid = (data.password || '').length >= 6
@@ -118,9 +110,6 @@ export default function StepSignUpOptions({ data, patch, onSubmit, onGoogle }) {
         <p className="text-xs leading-relaxed text-chalk-faint">
           Dengan mendaftar, Anda menyetujui Syarat dan Ketentuan kami. Silakan baca juga Pemberitahuan
           Privasi dan Pemberitahuan Cookie.
-        </p>
-        <p className="text-xs leading-relaxed text-chalk-faint">
-          Pendaftaran ini masih simulasi lokal. Tidak ada data yang dikirim ke server mana pun.
         </p>
       </div>
     </div>

@@ -4,12 +4,9 @@ import { CheckCircleIcon, RocketIcon } from '../../../components/common/Icons.js
 import { userTypes, workplaces } from '../stepsData.js'
 
 /**
- * Layar penutup wizard — ringkasan sebelum akun sungguhan dibuat.
+ * Layar penutup wizard — ringkasan sebelum akun dibuat.
  *
- * CATATAN SIMULASI sudah dihapus: menekan tombol "Buat akun saya" BENAR-BENAR
- * membuat akun di Supabase Auth (sejak autentikasi nyata dipasang). Teks lama
- * yang mengatakan "tidak ada data yang dikirim" menyesatkan dan bertentangan
- * dengan perilaku saat ini.
+ * Tombol "Buat akun saya" membuat akun sungguhan di Supabase Auth.
  */
 export default function StepDone({ data, onFinish, busy = false }) {
   const role = userTypes.find((item) => item.id === data.userType)

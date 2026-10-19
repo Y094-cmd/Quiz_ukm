@@ -16,7 +16,7 @@ import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
 import PodiumCadangan2D from '../../components/game/PodiumCadangan2D.jsx'
 import panaskanPodium3D from '../../lib/panaskanPodium3D.js'
-import { findCharacter } from '../../data/mock/charactersMock.js'
+import { findCharacter } from '../../data/karakterPeserta.js'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
 import QuizPicker from '../../components/library/QuizPicker.jsx'
@@ -59,9 +59,9 @@ import toast from '../../components/ui/toast.js'
 /**
  * Host View — layar utama yang ditampilkan di depan kelas.
  *
- * SELURUHNYA DATA SUNGGUHAN. Tidak ada lagi simulasi:
+ * Semua data berasal dari server:
  *   - PIN dibuat server dan dijamin unik
- *   - Peserta yang muncul adalah orang yang benar-benar bergabung
+ *   - Peserta adalah orang yang benar-benar bergabung
  *   - Jumlah jawaban masuk berasal dari langganan Realtime
  *   - Waktu jawaban dicatat server, bukan oleh peramban
  *

@@ -3,15 +3,9 @@ import { createClient } from '@supabase/supabase-js'
 /**
  * Klien Supabase.
  *
- * Nilai konfigurasi diambil dari berkas .env:
- *   VITE_SUPABASE_URL
- *   VITE_SUPABASE_ANON_KEY
- *
- * Keduanya memang AMAN berada di kode frontend. Kunci `anon` tidak memberi izin
- * apa pun dengan sendirinya — seluruh izin ditegakkan oleh Row Level Security di
- * database, berdasarkan identitas pengguna yang sedang masuk.
- *
- * Kunci `service_role` TIDAK BOLEH berada di sini. Kunci itu melewati RLS.
+ * Konfigurasi diambil dari berkas .env: VITE_SUPABASE_URL dan
+ * VITE_SUPABASE_ANON_KEY. Kunci anon memang untuk frontend — izin ditegakkan
+ * Row Level Security. Kunci `service_role` TIDAK BOLEH berada di sini.
  */
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -25,7 +19,7 @@ export const isSupabaseConfigured = Boolean(url && anonKey)
  * kegagalannya jelas dan tidak tampak seperti kerusakan misterius.
  */
 export const CONFIG_HINT =
-  'Supabase belum dikonfigurasi. Salin .env.example menjadi .env lalu isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY.'
+  'Supabase belum dikonfigurasi. Buat berkas .env berisi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY.'
 
 export const supabase = isSupabaseConfigured
   ? createClient(url, anonKey, {

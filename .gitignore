@@ -1,34 +1,21 @@
-﻿# Dependensi
+﻿# Dependensi & hasil build
 node_modules/
-
-# Hasil build
 dist/
 dist-ssr/
 
-# Catatan kerja & cadangan lokal agen (bukan bagian aplikasi)
-.workbuddy-ai/
-
-# Vercel
-.vercel
-
-# ============================================================================
-# Environment â€” BERISI KUNCI, JANGAN PERNAH DIUNGGAH
-# ============================================================================
-# `.env.*` menangkap SEMUA varian: .env.local, .env.production,
-# .env.development, .env.staging, .env.vercel, dan seterusnya. Sebelumnya
-# hanya .env dan .env.local yang diabaikan, sehingga .env.production bisa
-# lolos tanpa sengaja.
+# Environment — berisi kunci, JANGAN pernah diunggah
 .env
 .env.*
-# Pengecualian: templat TANPA nilai harus ikut di repo agar orang lain tahu
-# variabel apa saja yang dibutuhkan. Urutan baris ini WAJIB setelah aturan
-# di atas, karena gitignore memakai aturan terakhir yang cocok.
-!.env.example
 
-# Berkas editor & sistem
+# Alat & konfigurasi lokal (catatan agen, editor, Vercel)
+.claude/
+.workbuddy-ai/
+.vercel
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Berkas sistem
 *.swp
 .DS_Store
 Thumbs.db
@@ -45,5 +32,5 @@ pnpm-debug.log*
 *.bak
 vite.config.js.timestamp-*
 
-# Bahan mentah potongan karakter (sumber kerja user, berukuran besar)
+# Bahan mentah potongan karakter (kerjaan user, sengaja di luar repo)
 karakter 2d/

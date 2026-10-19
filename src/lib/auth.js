@@ -193,23 +193,17 @@ export function useAuthSession() {
 /**
  * Nama tampilan pengguna yang sedang masuk.
  *
- * SEJARAH BUG "SAPAAN PAKAI NAMA LAIN"
- * ------------------------------------
- * Halaman Profil menyimpan nama ke TABEL `profiles`, tetapi sapaan dasbor
- * membaca METADATA SESI (`user_metadata.display_name`) yang disalin dari
- * email saat mendaftar dan TIDAK PERNAH berubah lagi. Akibatnya pengguna
- * yang mengganti namanya melihat dua nama berbeda di halaman yang berbeda.
- *
- * Perbaikan dua arah:
- *   1. updateMyProfile() kini ikut membarui metadata sesi (lihat profile.js).
- *   2. Hook ini membenarkan dirinya dari tabel profiles — menutup akun yang
- *      sudah mengganti nama SEBELUM perbaikan ini ada.
+ * Sumber utama: tabel `profiles`. Sementara data belum tiba, dipakai metadata
+ * sesi — termasuk `full_name`/`name` dari Google — supaya sapaan tidak jatuh
+ * ke awalan email.
  */
 export function useDisplayName() {
   const { user, loading } = useAuthSession()
 
   /* Nama cepat dari sesi — tampil seketika tanpa menunggu jaringan. */
-  const fallback = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Pengguna'
+  const meta = user?.user_metadata || {}
+  const fallback =
+    meta.display_name || meta.full_name || meta.name || user?.email?.split('@')[0] || 'Pengguna'
 
   const [dariProfil, setDariProfil] = useState(null)
 

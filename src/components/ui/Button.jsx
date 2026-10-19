@@ -12,10 +12,6 @@ import Spinner from './Spinner.jsx'
  *   ghost     transparan tanpa garis
  *   danger    aksi merusak (hapus, keluar)
  *   success   aksi mengonfirmasi
- *
- * Catatan: komponen ini BERBEDA dari src/components/common/Button.jsx yang
- * masih memakai token legacy Kahoot. Button legacy dipertahankan agar halaman
- * lama tidak rusak, dan akan dipensiunkan setelah Phase 2.
  */
 
 const VARIANTS = {

@@ -3,15 +3,6 @@
  * 30 KARAKTER PESERTA — SEMUANYA DIGAMBAR KODE, TANPA BERKAS ASET
  * ============================================================================
  *
- * SEJARAH SINGKAT
- * ---------------
- * Dulu registry ini berisi nama hewan dan menunggu model 3D (.glb) yang belum
- * pernah dikirim. Setelah itu dicoba sistem karakter 2D berlapis dari aset
- * mentah. Keduanya dihentikan: bahan karakter user masih tersimpan di folder
- * `karakter 2d/` (di luar git) untuk dilanjutkan belakangan.
- *
- * SEKARANG
- * --------
  * Setiap karakter adalah sosok SVG murni yang digambar langsung oleh
  * `CharacterAvatar.jsx` (gaya sama dengan sosok panggung podium: badan
  * sederhana + wajah + kelengkapan). Tidak ada berkas gambar sama sekali.

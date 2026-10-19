@@ -13,7 +13,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import { HomeIcon, RocketIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { getStageLeaderboard } from '../../data/api/stage.js'
-import { findCharacter } from '../../data/mock/charactersMock.js'
+import { findCharacter } from '../../data/karakterPeserta.js'
 
 /*
  * Panggung 3D jatuh-malas bersama chunk three.js + fiber — hanya diunduh

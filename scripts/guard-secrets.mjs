@@ -20,10 +20,10 @@
  *
  * YANG DIPERIKSA
  *   1. Nama berkas tidak boleh berupa berkas environment (`.env`, `.env.local`,
- *      `.env.production`, ...). Hanya `.env.example` yang diizinkan.
+ *      `.env.production`, ...).
  *   2. Isi berkas tidak boleh mengandung kunci sungguhan: `service_role`,
- *      Personal Access Token Supabase (`sbp_...`), atau baris
- *      `VITE_SUPABASE_ANON_KEY=` yang benar-benar berisi nilai.
+ *      Personal Access Token Supabase (`sbp_...`), kunci API berawalan `sk-`,
+ *      atau baris `VITE_SUPABASE_ANON_KEY=` yang benar-benar berisi nilai.
  *
  * KODE KELUAR
  *   0 = aman (atau penjaga gagal memeriksa — commit dibiarkan lewat)
@@ -31,7 +31,6 @@
  */
 import fs from 'node:fs'
 
-const ENV_ALLOWED = /(^|\/)\.env\.example$/
 const ENV_ANY = /(^|\/)\.env(\..+)?$/
 
 /**
@@ -42,6 +41,7 @@ const ENV_ANY = /(^|\/)\.env(\..+)?$/
  */
 const CONTENT_RULES = [
   { label: 'Personal Access Token Supabase (sbp_...)', re: /\bsbp_[A-Za-z0-9]{20,}/ },
+  { label: 'kunci API berawalan sk- (OpenRouter/OpenAI)', re: /\bsk-[A-Za-z0-9-]{20,}/ },
   {
     label: 'kunci service_role yang benar-benar diisi',
     re: /\bSUPABASE_SERVICE_ROLE(_KEY)?\s*[:=]\s*['"]?\S{20,}/i,
@@ -62,9 +62,6 @@ const CONTENT_RULES = [
 
 /** Berkas biner dan aset tidak perlu dipindai isinya. */
 const SKIP_CONTENT = /\.(png|jpe?g|gif|webp|ico|glb|gltf|mp4|pdf|woff2?|ttf|eot|zip)$/i
-
-/** Berkas yang memang berisi contoh/kunci publik dan wajar mengandung JWT. */
-const ALLOW_JWT = /(^|\/)\.env\.example$/
 
 /** Membaca daftar berkas dari stdin. */
 function readFileList() {
@@ -95,7 +92,7 @@ function main() {
   const problems = []
 
   for (const file of files) {
-    if (ENV_ANY.test(file) && !ENV_ALLOWED.test(file)) {
+    if (ENV_ANY.test(file)) {
       problems.push(`${file}  ->  berkas environment berisi kunci tidak boleh di-commit`)
       continue
     }
@@ -110,7 +107,6 @@ function main() {
     }
 
     for (const rule of CONTENT_RULES) {
-      if (rule.label.includes('JWT') && ALLOW_JWT.test(file)) continue
       if (rule.re.test(content)) {
         problems.push(`${file}  ->  terdeteksi ${rule.label}`)
         break
