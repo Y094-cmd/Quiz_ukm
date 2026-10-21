@@ -1,12 +1,14 @@
 import { Suspense } from 'react'
 
-import Spinner from '../components/ui/Spinner.jsx'
+import BrandLoader from '../components/common/BrandLoader.jsx'
+import RouteLoadingOverlay from '../components/common/RouteLoadingOverlay.jsx'
 import ToastHost from '../components/ui/ToastHost.jsx'
 import PageTransition from '../components/common/PageTransition.jsx'
 import RequireAuth from '../features/auth/RequireAuth.jsx'
 import AuthCallbackPage from '../features/auth/AuthCallbackPage.jsx'
 import { getRoute } from './routes.js'
 import useHashRouter, { AUTH_CALLBACK_PATH } from './useHashRouter.js'
+import useRouteLoading from './useRouteLoading.js'
 import useTujuanTertunda from './useTujuanTertunda.js'
 
 /**
@@ -36,7 +38,7 @@ const PROTECTED_GROUPS = new Set(['aplikasi', 'permainan'])
 function PageLoader() {
   return (
     <div className="flex min-h-[70vh] items-center justify-center">
-      <Spinner size="lg" label="Memuat halaman" />
+      <BrandLoader label="Memuat halaman" />
     </div>
   )
 }
@@ -51,6 +53,7 @@ function PageLoader() {
  */
 export default function AppRouter() {
   const { path, params, navigate } = useHashRouter()
+  const routeLoading = useRouteLoading(path)
 
   /*
    * Kembalikan pengguna ke halaman yang tadi ingin dibuka bila ia mendarat
@@ -104,6 +107,7 @@ export default function AppRouter() {
         </Suspense>
       </Layout>
 
+      <RouteLoadingOverlay {...routeLoading} />
       <ToastHost />
     </>
   )
