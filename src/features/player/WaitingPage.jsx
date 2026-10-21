@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -6,8 +6,9 @@ import Card from '../../components/ui/Card.jsx'
 import BrandLoader from '../../components/common/BrandLoader.jsx'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import CharacterPicker from '../../components/game/CharacterPicker.jsx'
+import toast from '../../components/ui/toast.js'
 import { CHARACTERS, findCharacter } from '../../data/karakterPeserta.js'
-import { getSession } from '../../data/api/game.js'
+import { getSession, updatePlayerCharacter } from '../../data/api/game.js'
 import { bacaSesiPeserta, hapusSesiPeserta, simpanSesiPeserta } from '../../lib/pesertaSesi.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 
@@ -27,6 +28,22 @@ export default function WaitingPage({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
   const [status, setStatus] = useState('lobby')
   const [characterId, setCharacterId] = useState(sesi?.characterId || null)
+
+  /*
+   * Ketukan cepat pada pemilih karakter bisa tiba tidak berurutan. Setiap
+   * pilihan diantrekan supaya yang terakhir diklik juga yang terakhir
+   * tersimpan di server.
+   */
+  const antreanKarakter = useRef(Promise.resolve())
+  const infoMigrasiTampil = useRef(false)
+  const aktifRef = useRef(true)
+
+  useEffect(() => {
+    aktifRef.current = true
+    return () => {
+      aktifRef.current = false
+    }
+  }, [])
 
   /*
    * Host menonaktifkan karakter? Peserta tanpa avatar: hanya nama yang
@@ -98,6 +115,28 @@ export default function WaitingPage({ navigate }) {
   const gantiKarakter = (id) => {
     setCharacterId(id)
     simpanSesiPeserta({ ...sesi, characterId: id })
+
+    /*
+     * Pilihan lokal langsung dipakai agar UI responsif. Sinkronisasi server
+     * berjalan di antrean; kegagalannya tidak membatalkan pilihan peserta.
+     */
+    antreanKarakter.current = antreanKarakter.current
+      .then(() => updatePlayerCharacter(sesi.sessionId, id))
+      .then((tersimpan) => {
+        if (!aktifRef.current || tersimpan !== false || infoMigrasiTampil.current) return
+        infoMigrasiTampil.current = true
+        toast.warning(
+          'Karakter tersimpan di perangkat',
+          'Sinkronisasi karakter ke server belum aktif. Layar host baru menampilkannya setelah migrasi 0012 dijalankan.'
+        )
+      })
+      .catch((issue) => {
+        if (!aktifRef.current) return
+        toast.error(
+          'Gagal menyimpan karakter ke server',
+          issue?.message || 'Pilihan tetap tersimpan di perangkat ini. Coba lagi sebentar lagi.'
+        )
+      })
   }
 
   const keluar = () => {

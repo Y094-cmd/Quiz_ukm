@@ -58,6 +58,23 @@ const STAGE = {
   finished: 'finished',
 }
 
+/* Batas tunggu jawaban. Tanpa ini, permintaan yang menggantung membuat
+ * tombol terkunci selamanya sampai peramban dimuat ulang. */
+const BATAS_KIRIM_MS = 10000
+
+function denganBatas(janji, ms, pesan) {
+  let timer
+  const batas = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(pesan)), ms)
+  })
+  return Promise.race([janji, batas]).finally(() => clearTimeout(timer))
+}
+
+/* Server menolak jawaban kedua lewat unique(player_id, question_id). */
+function galatDuplikat(issue) {
+  return issue?.code === '23505' || /duplicate key|sudah menjawab/i.test(issue?.message || '')
+}
+
 export default function PlayerView({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
 
@@ -112,8 +129,11 @@ export default function PlayerView({ navigate }) {
   const [leaderboard, setLeaderboard] = useState([])
   const [remaining, setRemaining] = useState(0)
   const [online, setOnline] = useState(true)
-  /* Cakram logo "CodeLabz" saat host melanjutkan ke soal berikutnya. */
-  const [bersiap, setBersiap] = useState(false)
+  const [mengirim, setMengirim] = useState(false)
+  /* Penjaga agar layar "waktu habis" hanya diputuskan sekali per soal. */
+  const waktuHabisRef = useRef(false)
+  /* Benar bila kiriman jawaban gagal — server mungkin sudah menerimanya. */
+  const raguRef = useRef(false)
 
   const character = findCharacter(sesi?.characterId)
   /* Posisi peserta sendiri pada papan peringkat sementara (0 = belum ada). */
@@ -224,6 +244,10 @@ export default function PlayerView({ navigate }) {
       selectedRef.current = null
       setTextAnswer('')
       setLastResult(null)
+      setMengirim(false)
+      setAnswers([])
+      waktuHabisRef.current = false
+      raguRef.current = false
 
       getCurrentQuestion(sesi.sessionId)
         .then((soal) => {
@@ -334,6 +358,50 @@ export default function PlayerView({ navigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionStatus, sesi])
 
+  /*
+   * Pemulihan jawaban: bila kiriman gagal karena respons hilang (padahal
+   * server mungkin sudah mencatatnya), baca kembali jawaban milik peserta.
+   * Ini aman karena server hanya menerima satu jawaban per soal.
+   */
+  const pulihkanJawaban = useCallback(
+    async (soal) => {
+      if (!sesi || !soal) return false
+      try {
+        const daftar = await denganBatas(
+          getMyAnswers(sesi.sessionId),
+          5000,
+          'Server tidak merespons saat memeriksa jawaban.'
+        )
+        setAnswers(daftar)
+        const punyaku = daftar.find((item) => item.questionId === soal.id)
+        if (!punyaku) return false
+
+        setLastResult({ correct: punyaku.correct, points: punyaku.points, timeout: false })
+        getMyPlayer(sesi.sessionId)
+          .then((saya) => {
+            if (saya) setScore(saya.score)
+          })
+          .catch(() => {})
+        return true
+      } catch {
+        return false
+      }
+    },
+    [sesi]
+  )
+
+  const tandaiWaktuHabis = useCallback(async () => {
+    if (raguRef.current) {
+      const pulih = await pulihkanJawaban(question)
+      if (pulih) {
+        setStage(STAGE.feedback)
+        return
+      }
+    }
+    setLastResult({ correct: false, points: 0, timeout: true })
+    setStage(STAGE.feedback)
+  }, [question, pulihkanJawaban])
+
   /* ------------------------- Hitung mundur dari server ------------------------- */
   useEffect(() => {
     if (stage !== STAGE.question || !question) return undefined
@@ -350,9 +418,9 @@ export default function PlayerView({ navigate }) {
       const sisa = Math.max(0, question.time - lewat)
       setRemaining(sisa)
 
-      if (sisa <= 0 && selectedRef.current === null) {
-        setLastResult({ correct: false, points: 0, timeout: true })
-        setStage(STAGE.feedback)
+      if (sisa <= 0 && selectedRef.current === null && !waktuHabisRef.current) {
+        waktuHabisRef.current = true
+        tandaiWaktuHabis()
       }
     }
 
@@ -362,67 +430,104 @@ export default function PlayerView({ navigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, question])
 
-  /* -------------- Loading "CodeLabz" antar soal --------------
-   * Setiap kali host melanjutkan ke soal berikutnya, perangkat peserta
-   * menampilkan cakram logo CodeLabz sejenak sebelum soal tampil —
-   * tanda jelas bahwa yang terlihat bukan lagi layar peringkat. */
-  useEffect(() => {
-    if (stage !== STAGE.question) return undefined
-
-    setBersiap(true)
-    const tutup = window.setTimeout(() => setBersiap(false), 1250)
-    return () => window.clearTimeout(tutup)
-  }, [stage, question])
-
   /* --------------------------------- Aksi --------------------------------- */
 
   const jawab = useCallback(
     async (index) => {
-      if (stage !== STAGE.question || selected !== null || !question || !sesi) return
+      if (stage !== STAGE.question || selected !== null || mengirim || !question || !sesi) return
 
-      const opsi = question.options[index]
+      const soal = question
+      const opsi = soal.options[index]
       setSelected(index)
       selectedRef.current = index // cermin sinkron untuk tick waktu-habis
+      setMengirim(true)
 
       try {
         // Skor ditentukan server; hasil di bawah ini berasal dari database.
-        const hasil = await submitAnswer({
-          sessionId: sesi.sessionId,
-          questionId: question.id,
-          optionId: opsi?.id || null,
-        })
+        const hasil = await denganBatas(
+          submitAnswer({
+            sessionId: sesi.sessionId,
+            questionId: soal.id,
+            optionId: opsi?.id || null,
+          }),
+          BATAS_KIRIM_MS,
+          'Server tidak merespons. Periksa koneksi lalu coba lagi.'
+        )
 
         setLastResult({ correct: hasil.correct, points: hasil.points, timeout: false })
+        setAnswers((current) => [
+          ...current.filter((item) => item.questionId !== soal.id),
+          { questionId: soal.id, correct: hasil.correct, points: hasil.points },
+        ])
         if (hasil.correct) setScore((value) => value + hasil.points)
       } catch (issue) {
-        toast.error('Jawaban gagal terkirim', issue.message)
-        setLastResult({ correct: false, points: 0, timeout: true })
+        raguRef.current = true
+
+        if (galatDuplikat(issue) && (await pulihkanJawaban(soal))) {
+          toast.info('Jawaban sudah tercatat', 'Jawaban Anda sebelumnya berhasil diterima server.')
+          return
+        }
+
+        /* Gagal kirim BUKAN waktu habis: buka kunci supaya peserta bisa
+         * mencoba lagi, dan biarkan hitung mundur yang menentukan takdir. */
+        setSelected(null)
+        selectedRef.current = null
+        toast.error(
+          'Jawaban gagal terkirim',
+          issue.message || 'Periksa koneksi lalu tekan jawaban sekali lagi.'
+        )
+      } finally {
+        setMengirim(false)
       }
     },
-    [stage, selected, question, sesi]
+    [stage, selected, mengirim, question, sesi, pulihkanJawaban]
   )
 
   /** Mengirim jawaban isian singkat. */
   const jawabIsian = useCallback(async () => {
-    if (stage !== STAGE.question || selected !== null || !question || !sesi) return
+    if (stage !== STAGE.question || selected !== null || mengirim || !question || !sesi) return
+    if (!textAnswer.trim()) return
 
+    const soal = question
     setSelected('terkirim')
     selectedRef.current = 'terkirim' // cermin sinkron untuk tick waktu-habis
+    setMengirim(true)
 
     try {
-      const hasil = await submitAnswer({
-        sessionId: sesi.sessionId,
-        questionId: question.id,
-        textAnswer: textAnswer.trim(),
-      })
+      const hasil = await denganBatas(
+        submitAnswer({
+          sessionId: sesi.sessionId,
+          questionId: soal.id,
+          textAnswer: textAnswer.trim(),
+        }),
+        BATAS_KIRIM_MS,
+        'Server tidak merespons. Periksa koneksi lalu coba lagi.'
+      )
 
       setLastResult({ correct: hasil.correct, points: hasil.points, timeout: false })
+      setAnswers((current) => [
+        ...current.filter((item) => item.questionId !== soal.id),
+        { questionId: soal.id, correct: hasil.correct, points: hasil.points },
+      ])
       if (hasil.correct) setScore((value) => value + hasil.points)
     } catch (issue) {
-      toast.error('Jawaban gagal terkirim', issue.message)
-      setLastResult({ correct: false, points: 0, timeout: true })
+      raguRef.current = true
+
+      if (galatDuplikat(issue) && (await pulihkanJawaban(soal))) {
+        toast.info('Jawaban sudah tercatat', 'Jawaban Anda sebelumnya berhasil diterima server.')
+        return
+      }
+
+      setSelected(null)
+      selectedRef.current = null
+      toast.error(
+        'Jawaban gagal terkirim',
+        issue.message || 'Periksa koneksi lalu kirim jawaban sekali lagi.'
+      )
+    } finally {
+      setMengirim(false)
     }
-  }, [stage, selected, question, sesi, textAnswer])
+  }, [stage, selected, mengirim, question, sesi, textAnswer, pulihkanJawaban])
 
   const mainLagi = () => {
     hapusSesiPeserta()
@@ -480,15 +585,8 @@ export default function PlayerView({ navigate }) {
           </div>
         ) : null}
 
-        {/* ------------------------- Menyiapkan soal ------------------------- */}
-        {stage === STAGE.question && question && bersiap ? (
-          <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-5 text-center">
-            <BrandLoader label="Menyiapkan soal berikutnya" />
-          </div>
-        ) : null}
-
         {/* ------------------------------- Soal ------------------------------- */}
-        {stage === STAGE.question && question && !bersiap ? (
+        {stage === STAGE.question && question ? (
           <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-5">
             <div className="flex items-center gap-4">
               <div className="min-w-0 flex-1">
@@ -537,6 +635,7 @@ export default function PlayerView({ navigate }) {
                 <Button
                   variant="brand"
                   full
+                  loading={mengirim}
                   disabled={!textAnswer.trim() || selected !== null}
                   onClick={jawabIsian}
                 >
@@ -574,7 +673,7 @@ export default function PlayerView({ navigate }) {
         {stage === STAGE.sebaran ? (
           <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
-              <Badge tone="info" size="sm">
+              <Badge tone="cyan" size="sm">
                 Hasil soal
               </Badge>
               <span className="text-[11px] font-bold uppercase tracking-wide text-chalk-faint">
@@ -635,7 +734,7 @@ export default function PlayerView({ navigate }) {
         {stage === STAGE.peringkat ? (
           <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
-              <Badge tone="warn" size="sm">
+              <Badge tone="warning" size="sm">
                 Peringkat sementara
               </Badge>
               <span className="font-mono text-xs font-bold text-accent-cyan">{score} poin</span>
@@ -643,7 +742,7 @@ export default function PlayerView({ navigate }) {
 
             <Card padding="md" className="flex-1">
               <h2 className="mb-3 flex items-center gap-2 font-display text-base font-bold text-chalk">
-                <TrophyIcon className="h-5 w-5 text-accent-amber" />
+                <TrophyIcon className="h-5 w-5 text-warning" />
                 Papan sementara
               </h2>
 

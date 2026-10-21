@@ -20,7 +20,8 @@
  *
  * YANG DIPERIKSA
  *   1. Nama berkas tidak boleh berupa berkas environment (`.env`, `.env.local`,
- *      `.env.production`, ...).
+ *      `.env.production`, ...). Pengecualian: templat seperti `.env.example`
+ *      (isinya tetap dipindai sebagai teks biasa).
  *   2. Isi berkas tidak boleh mengandung kunci sungguhan: `service_role`,
  *      Personal Access Token Supabase (`sbp_...`), kunci API berawalan `sk-`,
  *      atau baris `VITE_SUPABASE_ANON_KEY=` yang benar-benar berisi nilai.
@@ -32,6 +33,13 @@
 import fs from 'node:fs'
 
 const ENV_ANY = /(^|\/)\.env(\..+)?$/
+
+/**
+ * Templat environment (mis. `.env.example`) BOLEH di-commit selama isinya
+ * kosong — isinya tetap dipindai CONTENT_RULES di bawah, sehingga templat
+ * yang tidak sengaja diisi kunci tetap tertangkap.
+ */
+const ENV_TEMPLATE = /(^|\/)\.env\.(example|sample|template)$/
 
 /**
  * Pola isi yang menandakan kunci sungguhan, bukan sekadar sebutan.
@@ -52,7 +60,7 @@ const CONTENT_RULES = [
   },
   {
     label: 'baris VITE_SUPABASE_ANON_KEY yang berisi nilai',
-    re: /^\s*VITE_SUPABASE_ANON_KEY\s*=\s*\S+/m,
+    re: /^[ \t]*VITE_SUPABASE_ANON_KEY[ \t]*=[ \t]*\S+/m,
   },
   {
     label: 'kunci rahasia berbentuk JWT panjang',
@@ -92,7 +100,7 @@ function main() {
   const problems = []
 
   for (const file of files) {
-    if (ENV_ANY.test(file)) {
+    if (ENV_ANY.test(file) && !ENV_TEMPLATE.test(file)) {
       problems.push(`${file}  ->  berkas environment berisi kunci tidak boleh di-commit`)
       continue
     }

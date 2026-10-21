@@ -44,7 +44,7 @@ export default function ExperienceSection() {
           <Card padding="none" className="flex flex-col overflow-hidden">
             <div className="flex items-center gap-2 border-b border-hairline px-5 py-4">
               <ScreenIcon className="h-4 w-4 text-accent-cyan" />
-              <span className="text-sm font-bold text-chalk">Host View</span>
+              <span className="text-sm font-bold text-chalk">Layar Host</span>
               <Badge tone="cyan" size="sm" className="ml-auto">
                 Layar utama
               </Badge>
@@ -73,7 +73,7 @@ export default function ExperienceSection() {
           <Card padding="none" className="flex flex-col overflow-hidden">
             <div className="flex items-center gap-2 border-b border-hairline px-5 py-4">
               <RocketIcon className="h-4 w-4 text-accent-violet" />
-              <span className="text-sm font-bold text-chalk">Player View</span>
+              <span className="text-sm font-bold text-chalk">Layar Peserta</span>
               <Badge tone="violet" size="sm" className="ml-auto">
                 Ponsel peserta
               </Badge>
@@ -113,7 +113,7 @@ export default function ExperienceSection() {
               window.location.hash = '/host'
             }}
           >
-            Coba Host View
+            Coba Layar Host
           </Button>
           <Button
             variant="ghost"
@@ -122,7 +122,7 @@ export default function ExperienceSection() {
               window.location.hash = '/join'
             }}
           >
-            Coba Player View
+            Coba Layar Peserta
           </Button>
         </div>
       </div>

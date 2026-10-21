@@ -156,7 +156,7 @@ export default function DashboardPage() {
       tone: 'violet',
       title: 'Jalankan sesi',
       description: 'Tampilkan PIN dan layar besar untuk kelas Anda.',
-      actionLabel: 'Buka Host View',
+      actionLabel: 'Buka Layar Host',
       onSelect: () => {
         window.location.hash = '/host'
       },
@@ -211,9 +211,9 @@ export default function DashboardPage() {
       id: 'host',
       icon: RocketIcon,
       title: 'Jalankan sesi pertama',
-      description: 'Buka Host View, bagikan PIN, lalu ajak peserta bergabung.',
+      description: 'Buka Layar Host, bagikan PIN, lalu ajak peserta bergabung.',
       done: angka.main > 0,
-      actionLabel: 'Buka Host View',
+      actionLabel: 'Buka Layar Host',
       onSelect: () => {
         window.location.hash = '/host'
       },
@@ -249,7 +249,7 @@ export default function DashboardPage() {
       title: 'Jalankan sesi langsung',
       description:
         'PIN dibuat server dan peserta bergabung tanpa perlu akun. Skor dihitung server, jadi tidak bisa dimanipulasi dari peramban.',
-      actionLabel: 'Buka Host View',
+      actionLabel: 'Buka Layar Host',
       onSelect: () => {
         window.location.hash = '/host'
       },

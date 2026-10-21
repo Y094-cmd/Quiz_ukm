@@ -8,11 +8,20 @@ import BrandLogo from '../../components/brand/BrandLogo.jsx'
 import PinInput from '../../components/game/PinInput.jsx'
 import { BoltIcon } from '../../components/common/Icons.jsx'
 import { signInAnonymously } from '../../lib/auth.js'
+import { BackendError, backendEnabled, checkJoinOnServer } from '../../lib/backendApi.js'
 import { joinGameSession, getSessionByPin } from '../../data/api/game.js'
 import { pickRandomCharacter } from '../../data/karakterPeserta.js'
 import { simpanSesiPeserta } from '../../lib/pesertaSesi.js'
 import { RULES, validate } from '../../lib/validators.js'
 import toast from '../../components/ui/toast.js'
+
+function pesanKesalahan(issue) {
+  const pesan = issue?.message || ''
+  if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(pesan)) {
+    return 'Tidak bisa menghubungi server. Periksa koneksi internet lalu coba lagi.'
+  }
+  return pesan || 'Terjadi kesalahan. Coba lagi.'
+}
 
 /**
  * Halaman masuk peserta — PUBLIK.
@@ -56,22 +65,39 @@ export default function JoinPage({ params = {}, navigate }) {
       await signInAnonymously()
 
       /*
-       * Baca pengaturan host dulu (kolom prefs milik sesi). Lobi terkunci
-       * menolak peserta baru SEBELUM joinGameSession dipanggil. Bila kolom
-       * belum ada (SQL migrasi belum dijalankan) hasil null = pakai bawaan.
+       * Validasi TAMBAHAN di backend Express (pemisahan tugas UI vs server).
+       * Aktif hanya bila backend tersedia (mode pengembangan, atau
+       * VITE_API_URL diisi). Server yang tidak terjangkau TIDAK memblokir:
+       * alur lama ke Supabase tetap dipakai.
        */
-      let info = null
-      try {
-        info = await getSessionByPin(pin)
-      } catch {
-        info = null
+      if (backendEnabled) {
+        try {
+          await checkJoinOnServer({ pin, nickname: nickname.trim() })
+        } catch (issue) {
+          const ditolakServer =
+            issue instanceof BackendError && issue.status >= 400 && issue.status < 500
+          if (ditolakServer) throw new Error(issue.message)
+          toast.error('Server backend dilewati', 'Tidak terjangkau — melanjutkan lewat Supabase.')
+        }
       }
 
-      if (info?.prefs?.kunciLobi) {
+      /*
+       * Baca pengaturan host lewat RPC lookup (tabel sesi tertutup RLS bagi
+       * peserta baru). Lobi terkunci menolak peserta SEBELUM joinGameSession
+       * dipanggil. Bila migrasi 0012 belum dijalankan, pemeriksaan awal
+       * dilewati dan RPC join yang memutuskan.
+       */
+      const info = await getSessionByPin(pin)
+
+      if (!info) {
+        throw new Error('PIN tidak ditemukan. Periksa kembali PIN di layar host.')
+      }
+
+      if (info.prefs?.kunciLobi) {
         throw new Error('Lobi terkunci. Host menutup sesi untuk peserta baru.')
       }
 
-      const pengaturan = info?.prefs || null
+      const pengaturan = info.prefs || null
 
       // Karakter diberikan ACAK — atau dilewati bila host mematikan karakter.
       const karakter = pengaturan?.karakter === false ? null : pickRandomCharacter([])
@@ -92,8 +118,9 @@ export default function JoinPage({ params = {}, navigate }) {
       if (typeof navigate === 'function') navigate('waiting')
       else window.location.hash = '/waiting'
     } catch (issue) {
-      setErrors({ pin: issue.message })
-      toast.error('Gagal bergabung', issue.message)
+      const pesan = pesanKesalahan(issue)
+      setErrors({ pin: pesan })
+      toast.error('Gagal bergabung', pesan)
     } finally {
       setBusy(false)
     }

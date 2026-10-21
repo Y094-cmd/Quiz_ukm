@@ -81,6 +81,16 @@ export async function getAnswerDistribution(sessionId, questionId) {
   }))
 }
 
+/* Kolom prefs baru ada setelah migrasi pengaturan host dijalankan. */
+function kolomPrefsHilang(issue) {
+  const pesan = `${issue?.message || ''} ${issue?.details || ''}`
+  return (
+    issue?.code === '42703' ||
+    issue?.code === 'PGRST204' ||
+    /column .*prefs.* does not exist|could not find the ['"]?prefs['"]? column/i.test(pesan)
+  )
+}
+
 /** Data sesi. */
 export async function getSession(sessionId) {
   const client = requireClient()
@@ -88,16 +98,17 @@ export async function getSession(sessionId) {
   const dasar = 'id, pin, status, current_question_idx, question_started_at, quiz_id'
 
   /*
-   * Kolom `prefs` baru ada setelah migrasi pengaturan host (prefs jsonb).
-   * Bila belum dijalankan, permintaan dengan kolom itu gagal — ulangi tanpa
-   * kolom dan kembalikan prefs null (artinya pakai bawaan) supaya halaman
-   * tidak error hanya karena migrasi belum dijalankan.
+   * Bila kolom `prefs` belum ada, permintaan dengan kolom itu gagal — ulangi
+   * tanpa kolom dan kembalikan prefs null (artinya pakai bawaan) supaya
+   * halaman tidak error hanya karena migrasi belum dijalankan.
+   * Galat lain (sesi tidak ditemukan, jaringan) tetap dilempar.
    */
   try {
     return unwrap(
       await client.from('game_sessions').select(dasar + ', prefs').eq('id', sessionId).single()
     )
-  } catch {
+  } catch (issue) {
+    if (!kolomPrefsHilang(issue)) throw issue
     const row = unwrap(
       await client.from('game_sessions').select(dasar).eq('id', sessionId).single()
     )
@@ -105,20 +116,43 @@ export async function getSession(sessionId) {
   }
 }
 
-/** Sesuai sesi dari PIN — dipakai halaman masuk peserta sebelum bergabung. */
+/** RPC lookup baru dikenal setelah migrasi 0012 dijalankan. */
+function rpcLookupHilang(issue) {
+  const pesan = `${issue?.message || ''} ${issue?.details || ''}`
+  return (
+    issue?.code === 'PGRST202' ||
+    issue?.code === '42883' ||
+    /could not find the .*lookup_game_session|function .*lookup_game_session.* does not exist/i.test(
+      pesan
+    )
+  )
+}
+
+/**
+ * Sesi dari PIN — dipakai halaman masuk peserta sebelum bergabung.
+ *
+ * Tabel game_sessions tertutup RLS bagi peserta baru, jadi pembacaan memakai
+ * RPC lookup_game_session (migrasi 0012). null berarti PIN tidak ditemukan.
+ * Bila RPC belum ada, pemeriksaan awal dilewati dan join_game_session yang
+ * memvalidasi PIN — peserta tidak boleh terhalang oleh migrasi yang belum
+ * dijalankan.
+ */
 export async function getSessionByPin(pin) {
   const client = requireClient()
+  const bersih = String(pin ?? '').replace(/\D/g, '')
+
+  if (!bersih) throw new Error('Game PIN belum diisi.')
 
   try {
-    return unwrap(
-      await client
-        .from('game_sessions')
-        .select('id, prefs')
-        .eq('pin', pin.replace(/\D/g, ''))
-        .single()
-    )
-  } catch {
-    return null
+    const rows = unwrap(await client.rpc('lookup_game_session', { p_pin: bersih }))
+    const row = Array.isArray(rows) ? rows[0] : rows
+
+    if (!row) return null
+
+    return { id: row.session_id, status: row.status, prefs: row.prefs || null }
+  } catch (issue) {
+    if (!rpcLookupHilang(issue)) throw issue
+    return { id: null, status: null, prefs: null, belumTersedia: true }
   }
 }
 
@@ -212,6 +246,42 @@ export async function joinGameSession(pin, nickname, characterId = null) {
     playerId: row.player_id,
     sessionId: row.session_id,
     quizTitle: row.quiz_title,
+  }
+}
+
+/** RPC karakter baru dikenal setelah migrasi 0012 dijalankan. */
+function rpcKarakterHilang(issue) {
+  const pesan = `${issue?.message || ''} ${issue?.details || ''}`
+  return (
+    issue?.code === 'PGRST202' ||
+    issue?.code === '42883' ||
+    /could not find the .*update_game_player_character|function .*update_game_player_character.* does not exist/i.test(
+      pesan
+    )
+  )
+}
+
+/**
+ * Menyimpan pilihan karakter peserta ke server agar layar host ikut berubah.
+ *
+ * Mengembalikan `false` bila RPC belum tersedia (migrasi 0012 belum
+ * dijalankan). Penolakan sungguhan — sesi sudah berjalan, karakter dimatikan
+ * host, peserta tidak terdaftar — tetap dilempar ke pemanggil.
+ */
+export async function updatePlayerCharacter(sessionId, characterId) {
+  const client = requireClient()
+
+  try {
+    unwrap(
+      await client.rpc('update_game_player_character', {
+        p_session_id: sessionId,
+        p_character_id: characterId,
+      })
+    )
+    return true
+  } catch (issue) {
+    if (rpcKarakterHilang(issue)) return false
+    throw issue
   }
 }
 
@@ -331,6 +401,7 @@ export default {
   simpanPrefsSesi,
   listPlayers,
   joinGameSession,
+  updatePlayerCharacter,
   submitAnswer,
   getMyPlayer,
   getCurrentQuestion,

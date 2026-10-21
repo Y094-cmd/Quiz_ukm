@@ -57,7 +57,7 @@ export default function QuestionResultPage({ params = {} }) {
           <EmptyState
             icon={LibraryIcon}
             title="Kuis ini belum punya pertanyaan"
-            description="Tambahkan pertanyaan di Studio Kuis, lalu jalankan sesi baru dari Host View."
+            description="Tambahkan pertanyaan di Studio Kuis, lalu jalankan sesi baru dari Layar Host."
             className="max-w-lg"
           />
         </div>

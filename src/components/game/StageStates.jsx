@@ -58,7 +58,7 @@ export function StageNoSession() {
         <EmptyState
           icon={LibraryIcon}
           title="Belum ada sesi yang dipilih"
-          description="Layar ini menampilkan satu sesi permainan. Mulai sesi dari Host View, atau buka salah satu sesi di halaman Laporan."
+          description="Layar ini menampilkan satu sesi permainan. Mulai sesi dari Layar Host, atau buka salah satu sesi di halaman Laporan."
           action={
             <Button
               variant="brand"
@@ -67,7 +67,7 @@ export function StageNoSession() {
                 window.location.hash = '/host'
               }}
             >
-              Buka Host View
+              Buka Layar Host
             </Button>
           }
           className="max-w-lg"

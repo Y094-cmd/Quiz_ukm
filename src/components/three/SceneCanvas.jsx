@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 
+import { cn } from '../../lib/cn.js'
 import LogoModel from './LogoModel.jsx'
 import OrbitControlsHelper from './OrbitControlsHelper.jsx'
 
@@ -34,34 +35,43 @@ export default function SceneCanvas({
   className = '',
 }) {
   return (
-    <Canvas
-      className={className}
-      dpr={[1, 1.75]}
-      camera={{ position: [0, 0, cameraDistance], fov: 38 }}
-      gl={{
-        antialias: true,
-        alpha: true,
-        powerPreference: 'high-performance',
-        preserveDrawingBuffer: false,
-      }}
+    <div
+      role="img"
+      aria-label="Logo CodeLabz 3D. Geser logo untuk memutar; logo kembali sendiri saat dilepas."
+      title="Geser untuk memutar logo"
+      className={cn(
+        'relative h-full w-full cursor-grab touch-none select-none active:cursor-grabbing',
+        className
+      )}
     >
-      {/* Cahaya dasar */}
-      <ambientLight intensity={0.85} />
-      <directionalLight position={[4, 6, 6]} intensity={2.2} />
-      <directionalLight position={[-5, -2, 4]} intensity={1.5} color="#22D3EE" />
-      <directionalLight position={[3, -4, -5]} intensity={1.3} color="#8B5CF6" />
+      <Canvas
+        dpr={[1, 1.75]}
+        camera={{ position: [0, 0, cameraDistance], fov: 38 }}
+        gl={{
+          antialias: true,
+          alpha: true,
+          powerPreference: 'high-performance',
+          preserveDrawingBuffer: false,
+        }}
+      >
+        {/* Cahaya dasar */}
+        <ambientLight intensity={0.85} />
+        <directionalLight position={[4, 6, 6]} intensity={2.2} />
+        <directionalLight position={[-5, -2, 4]} intensity={1.5} color="#22D3EE" />
+        <directionalLight position={[3, -4, -5]} intensity={1.3} color="#8B5CF6" />
 
-      <LogoModel
-        targetSize={targetSize}
-        spin={spin}
-        spinSpeed={spinSpeed}
-        float={float}
-        mouseFollow={mouseFollow}
-        mouseStrength={mouseStrength}
-        scrollDriven={scrollDriven}
-      />
+        <LogoModel
+          targetSize={targetSize}
+          spin={spin}
+          spinSpeed={spinSpeed}
+          float={float}
+          mouseFollow={mouseFollow}
+          mouseStrength={mouseStrength}
+          scrollDriven={scrollDriven}
+        />
 
-      {orbit ? <OrbitControlsHelper autoRotate={autoRotate} /> : null}
-    </Canvas>
+        {orbit ? <OrbitControlsHelper autoRotate={autoRotate} /> : null}
+      </Canvas>
+    </div>
   )
 }

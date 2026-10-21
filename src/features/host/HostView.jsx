@@ -80,7 +80,7 @@ const STAGES = [
   { id: 'podium', label: 'Podium' },
 ]
 
-/** Jeda sebelum pilihan jawaban muncul di layar host. */
+/** Jeda bersiap sebelum server mencatat waktu mulai soal. */
 const READY_SECONDS = 5
 
 const KUNCI_PENGATURAN = 'codelabz-quiz-host-pengaturan'
@@ -135,9 +135,9 @@ export default function HostView({ params = {} }) {
   const [answersIn, setAnswersIn] = useState(0)
   const [distribution, setDistribution] = useState([])
   const [leaderboard, setLeaderboard] = useState([])
-  const [optionsVisible, setOptionsVisible] = useState(false)
-  const [readyLeft, setReadyLeft] = useState(READY_SECONDS)
   const [remaining, setRemaining] = useState(0)
+  /* Hitung mundur sebelum advanceSession('question') — null saat tidak aktif. */
+  const [menyiapkan, setMenyiapkan] = useState(null)
   const [revealed, setRevealed] = useState(false)
   /* Snapshot peringkat soal SEBELUMNYA — sumber indikator naik/turun. */
   const [peringkatSebelumnya, setPeringkatSebelumnya] = useState([])
@@ -163,17 +163,12 @@ export default function HostView({ params = {} }) {
    * "Your settings will be saved for next time".
    *
    * LAPIS 1 — menetap di peramban host (localStorage), berlaku setiap sesi
-   * berikutnya: acakSoal, waktuTanpaBatas.
+   * berikutnya: musik lobi.
    *
    * LAPIS 2 — prefs sesi (kolom game_sessions.prefs): tampilkanSoal,
    * karakter, kunciLobi. Ketiganya dikonsumsi halaman peserta saat bergabung
    * dan saat memainkan soal.
    */
-  const [acakSoal, setAcakSoal] = useState(() => bacaPengaturanHost().acakSoal || false)
-  const [waktuTanpaBatas, setWaktuTanpaBatas] = useState(
-    () => bacaPengaturanHost().waktuTanpaBatas || false
-  )
-
   const [tampilkanSoal, setTampilkanSoal] = useState(true)
   const [biarkanKarakter, setBiarkanKarakter] = useState(true)
   const [kunciLobi, setKunciLobi] = useState(false)
@@ -267,8 +262,8 @@ export default function HostView({ params = {} }) {
 
   /* Pengaturan lapis 1: tersimpan bagi sesi berikutnya. */
   useEffect(() => {
-    simpanPengaturanHost({ acakSoal, waktuTanpaBatas, musikLobi: musikAktif })
-  }, [acakSoal, waktuTanpaBatas, musikAktif])
+    simpanPengaturanHost({ musikLobi: musikAktif })
+  }, [musikAktif])
 
   /*
    * Musik mengikuti pilihan + tampilan: hanya bunyi saat LOBI BENAR-BENAR
@@ -397,29 +392,9 @@ export default function HostView({ params = {} }) {
     },
   })
 
-  /* ------------- Jeda 5 detik sebelum pilihan jawaban ditampilkan ------------- */
-  useEffect(() => {
-    setOptionsVisible(false)
-    if (stage !== 'question') return undefined
-
-    setReadyLeft(READY_SECONDS)
-    const timer = setInterval(() => {
-      setReadyLeft((value) => {
-        if (value <= 1) {
-          clearInterval(timer)
-          setOptionsVisible(true)
-          return 0
-        }
-        return value - 1
-      })
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [stage, questionIndex])
-
   /* --------------------------- Hitung mundur soal --------------------------- */
   useEffect(() => {
-    if (stage !== 'question' || !optionsVisible || !question) return undefined
+    if (stage !== 'question' || !question) return undefined
 
     setRemaining(question.time)
     setRevealed(false)
@@ -430,12 +405,6 @@ export default function HostView({ params = {} }) {
      * segarkanJawaban() (angka mutlak dari server); menolaknya ke 0 akan
      * menghapus jawaban yang sudah masuk sejak soal dimulai.
      */
-    /*
-     * Waktu tidak terbatas: angka tetap terlihat tetapi tidak pernah menyusut,
-     * dan pengungkapan jawaban menunggu host menekan "Lewati soal".
-     */
-    if (waktuTanpaBatas) return undefined
-
     const timer = setInterval(() => {
       setRemaining((value) => {
         if (value <= 1) {
@@ -448,39 +417,94 @@ export default function HostView({ params = {} }) {
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [stage, question, optionsVisible, waktuTanpaBatas])
+  }, [stage, question])
 
   /* ------------------------------ Pindah tahap ------------------------------ */
 
   const pindahTahap = useCallback(
     async (status, index = null) => {
       const target = STAGES.findIndex((item) => item.id === status)
-      if (target < 0) return
+      if (target < 0) return false
 
       try {
         await advanceSession(sessionId, status, index)
       } catch (issue) {
         toast.error('Gagal memindahkan tahap', issue.message)
-        return
+        return false
       }
 
       setStageIndex(target)
+      return true
     },
     [sessionId]
   )
 
-  const mulaiPermainan = async () => {
-    /*
-     * Urutan soal hanya benar-benar ditukar bila host memintanya. Urutan yang
-     * sudah ditukar berlaku untuk semua peserta karena pindah soal dikendalikan
-     * sesi di server, bukan peramban.
-     */
-    if (acakSoal) {
-      setQuestions((current) => [...current].sort(() => Math.random() - 0.5))
+  /*
+   * Jeda bersiap BERJALAN SEBELUM advanceSession, bukan sesudahnya. Server
+   * mencatat question_started_at saat advance dipanggil; kalau jeda dilakukan
+   * setelahnya, peserta kehilangan 5 detik pertama dari waktu soal.
+   */
+  const majuRef = useRef(false)
+
+  const siapkanSoal = useCallback(
+    (index) => {
+      if (!sessionId || menyiapkan) return
+      setMenyiapkan({ index, left: READY_SECONDS })
+    },
+    [sessionId, menyiapkan]
+  )
+
+  const batalSiapkan = () => {
+    if (menyiapkan && menyiapkan.left > 0) setMenyiapkan(null)
+  }
+
+  useEffect(() => {
+    if (!menyiapkan) return undefined
+
+    if (menyiapkan.left > 0) {
+      const timer = setTimeout(() => {
+        setMenyiapkan((current) =>
+          current ? { ...current, left: current.left - 1 } : null
+        )
+      }, 1000)
+      return () => clearTimeout(timer)
     }
+
+    if (majuRef.current) return undefined
+    majuRef.current = true
+    let aktif = true
+
+    const mulaiSoal = async () => {
+      try {
+        await advanceSession(sessionId, 'question', menyiapkan.index)
+        if (!aktif) return
+        setQuestionIndex(menyiapkan.index)
+        setStageIndex(STAGES.findIndex((item) => item.id === 'question'))
+        setDistribution([])
+        setRevealed(false)
+        kunciHasil.current = false
+        setMenyiapkan(null)
+      } catch (issue) {
+        if (!aktif) return
+        toast.error('Gagal memulai soal', issue.message)
+        setMenyiapkan(null)
+      } finally {
+        majuRef.current = false
+      }
+    }
+
+    mulaiSoal()
+
+    return () => {
+      aktif = false
+    }
+  }, [menyiapkan, sessionId])
+
+  const mulaiPermainan = () => {
     /* Sesi baru: perbandingan peringkat dimulai dari kosong (soal pertama). */
     setPeringkatSebelumnya([])
-    await pindahTahap('question', 0)
+    setPosterAktif(false)
+    siapkanSoal(0)
   }
 
   const tampilkanHasil = useCallback(async () => {
@@ -532,10 +556,8 @@ export default function HostView({ params = {} }) {
       return
     }
 
-    setQuestionIndex(next)
-    setRevealed(false)
     setDistribution([])
-    await pindahTahap('question', next)
+    siapkanSoal(next)
   }
 
   /* Layar Hasil tetap segar: sebaran diperbarui berkala supaya jawaban yang
@@ -679,8 +701,6 @@ export default function HostView({ params = {} }) {
           <Button
             variant="secondary"
             onClick={() => {
-              setAcakSoal(false)
-              setWaktuTanpaBatas(false)
               setTampilkanSoal(true)
               setBiarkanKarakter(true)
               setKunciLobi(false)
@@ -747,31 +767,14 @@ export default function HostView({ params = {} }) {
           label="Kunci lobi"
           description="Peserta baru tidak bisa bergabung. Buka kunci kembali untuk menerima mereka."
         />
-        <Switch
-          id="host-acak-soal"
-          checked={acakSoal}
-          onChange={setAcakSoal}
-          label="Acak urutan soal"
-          description="Soal disusun ulang secara acak saat permainan dimulai. Urutan baru berlaku untuk seluruh peserta."
-        />
-
-        <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
-          Aksesibilitas
-        </p>
-
-        <Switch
-          id="host-waktu"
-          checked={waktuTanpaBatas}
-          onChange={setWaktuTanpaBatas}
-          label="Waktu tidak terbatas"
-          description="Hitung mundur dimatikan. Jawaban benar diungkap saat Anda menekan “Lewati soal”."
-        />
 
         <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
           Menyusul — tetap gratis
         </p>
 
         {[
+          ['Acak urutan soal', 'Soal ditukar untuk semua peserta; menunggu urutan soal disimpan di server.'],
+          ['Waktu tidak terbatas', 'Soal menunggu host tanpa hitung mundur; menunggu dukungan skor di server.'],
           ['Acak urutan jawaban', 'Pilihan jawaban ditukar pada semua perangkat.'],
           ['Reaksi', 'Sorakan dan reaksi di layar lobi.'],
           ['Atur waktu otomatis', 'Layar soal berpindah sendiri saat semua jawab.'],
@@ -1288,37 +1291,20 @@ export default function HostView({ params = {} }) {
               </div>
             </div>
 
-            {optionsVisible ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {question.answers.map((answer, index) => (
-                  <AnswerTile
-                    key={index}
-                    slot={index}
-                    label={answer.text}
-                    variant="display"
-                    showCorrect={revealed}
-                    correct={answer.correct}
-                    state={revealed && !answer.correct ? 'dimmed' : 'idle'}
-                    className="items-center"
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-6 rounded-card border border-hairline bg-surface px-6 py-12">
-                <p className="font-mono text-6xl font-bold leading-none text-accent-cyan sm:text-7xl">
-                  {readyLeft}
-                </p>
-                <div className="h-1.5 w-full max-w-md overflow-hidden rounded-pill bg-surface-soft">
-                  <div
-                    className="h-full rounded-pill bg-brand-sweep transition-[width] duration-1000 ease-linear"
-                    style={{ width: (readyLeft / READY_SECONDS) * 100 + '%' }}
-                  />
-                </div>
-                <p className="text-sm font-semibold text-chalk-mute">
-                  Pilihan jawaban muncul sebentar lagi
-                </p>
-              </div>
-            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {question.answers.map((answer, index) => (
+                <AnswerTile
+                  key={index}
+                  slot={index}
+                  label={answer.text}
+                  variant="display"
+                  showCorrect={revealed}
+                  correct={answer.correct}
+                  state={revealed && !answer.correct ? 'dimmed' : 'idle'}
+                  className="items-center"
+                />
+              ))}
+            </div>
           </div>
         ) : null}
 
@@ -1462,6 +1448,57 @@ export default function HostView({ params = {} }) {
             </div>
           </div>
         ) : null}
+
+      {/* ------------------- Jeda bersiap sebelum server memulai soal ------------------- */}
+      {menyiapkan ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Bersiap untuk soal ${menyiapkan.index + 1}`}
+          className="fixed inset-0 z-modal flex flex-col items-center justify-center gap-6 overflow-y-auto bg-canvas/95 px-gutter py-8 text-center backdrop-blur-md"
+        >
+          <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-cyan" />
+
+          <div className="relative flex flex-col items-center gap-5">
+            <Badge tone="cyan" size="sm">
+              Soal {menyiapkan.index + 1} dari {questions.length}
+            </Badge>
+
+            <p className="text-sm font-semibold text-chalk-mute">
+              Bersiap — soal dimulai bersamaan di semua perangkat.
+            </p>
+
+            <p className="font-mono text-7xl font-bold leading-none text-accent-cyan sm:text-8xl">
+              {menyiapkan.left > 0 ? menyiapkan.left : '…'}
+            </p>
+
+            <div className="h-1.5 w-64 overflow-hidden rounded-pill bg-surface-soft">
+              <div
+                className="h-full rounded-pill bg-brand-sweep transition-[width] duration-1000 ease-linear"
+                style={{
+                  width: `${((READY_SECONDS - menyiapkan.left) / READY_SECONDS) * 100}%`,
+                }}
+              />
+            </div>
+
+            {questions[menyiapkan.index] ? (
+              <p className="max-w-xl font-display text-lg font-bold leading-snug text-chalk sm:text-2xl">
+                {questions[menyiapkan.index].text}
+              </p>
+            ) : null}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={menyiapkan.left <= 0}
+              onClick={batalSiapkan}
+            >
+              Batalkan
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {/* ------------------------ Modal pengaturan permainan ------------------------ */}
       {modalPengaturan}

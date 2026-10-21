@@ -1,4 +1,4 @@
-﻿# Dependensi & hasil build
+# Dependensi & hasil build
 node_modules/
 dist/
 dist-ssr/
@@ -6,10 +6,13 @@ dist-ssr/
 # Environment — berisi kunci, JANGAN pernah diunggah
 .env
 .env.*
+# Templat (kosong, tanpa nilai) justru perlu ikut di-commit
+!.env.example
 
 # Alat & konfigurasi lokal (catatan agen, editor, Vercel)
 .claude/
 .workbuddy-ai/
+memoriweb/
 .vercel
 .vscode/*
 !.vscode/extensions.json

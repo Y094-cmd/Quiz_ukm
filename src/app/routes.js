@@ -131,7 +131,7 @@ export const ROUTES = [
   {
     id: 'host',
     path: 'host',
-    label: 'Host View',
+    label: 'Layar Host',
     group: 'permainan',
     layout: 'dev',
     element: HostView,
@@ -172,7 +172,7 @@ export const ROUTES = [
   {
     id: 'play',
     path: 'play',
-    label: 'Player View',
+    label: 'Layar Peserta',
     group: 'permainan',
     layout: 'dev',
     element: PlayerView,

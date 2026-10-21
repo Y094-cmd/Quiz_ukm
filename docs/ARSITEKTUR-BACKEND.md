@@ -31,6 +31,11 @@ Alasan menghindari penambahan layanan: setiap layanan tambahan menambah biaya,
 titik gagal, dan kredensial yang harus Anda kelola sendiri. Rancangan ini hanya
 memerlukan **satu akun Supabase**.
 
+> **Catatan (19 Oktober 2026).** Sejak kini ada lapisan **Express** di folder
+> `server/` sebagai bahan latihan pemisahan tugas (frontend ↔ API server).
+> Lapisan itu **opsional dan tidak dipakai produksi** — situs tetap berbicara
+> langsung ke Supabase. Rincian: `server/README.md`.
+
 ---
 
 ## 2. Prinsip keamanan
