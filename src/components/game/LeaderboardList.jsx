@@ -85,7 +85,7 @@ export default function LeaderboardList({
           <li
             key={player.id || player.name}
             className={cn(
-              'flex items-center gap-3 rounded-panel border px-3 py-2.5 transition-colors',
+              'flex items-center gap-2 rounded-panel border px-2.5 py-2.5 transition-colors sm:gap-3 sm:px-3',
               isHighlighted
                 ? 'border-accent-cyan/45 bg-accent-cyan/10'
                 : 'border-hairline bg-surface'
@@ -103,7 +103,7 @@ export default function LeaderboardList({
             <PlayerBadge
               name={player.name}
               size="sm"
-              className="flex-1 border-0 bg-transparent px-0 py-0"
+              className="min-w-0 flex-1 border-0 bg-transparent px-0 py-0"
             />
 
             {showDelta && player.streak > 0 ? (
@@ -118,7 +118,9 @@ export default function LeaderboardList({
               {player.score.toLocaleString('id-ID')}
             </span>
 
-            {rank === 1 ? <TrophyIcon className="h-4 w-4 shrink-0 text-warning" /> : null}
+            {rank === 1 ? (
+              <TrophyIcon className="hidden h-4 w-4 shrink-0 text-warning sm:block" />
+            ) : null}
           </li>
         )
       })}
