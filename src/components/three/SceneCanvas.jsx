@@ -53,6 +53,17 @@ export default function SceneCanvas({
           powerPreference: 'high-performance',
           preserveDrawingBuffer: false,
         }}
+        onCreated={({ gl }) => {
+          /*
+           * touch-action harus menempel pada elemen <canvas> itu sendiri.
+           * Safari iOS tidak selalu mewarisi nilai dari pembungkus saat
+           * memutuskan apakah sentuhan boleh menggulir halaman; akibatnya
+           * gestur pada logo dibatalkan sebelum sempat memutar model.
+           */
+          gl.domElement.style.touchAction = 'none'
+          gl.domElement.style.webkitUserSelect = 'none'
+          gl.domElement.style.webkitTouchCallout = 'none'
+        }}
       >
         {/* Cahaya dasar */}
         <ambientLight intensity={0.85} />
