@@ -68,6 +68,9 @@ export default function useGameChannel(sessionId, handlers = {}) {
       .on('broadcast', { event: 'state' }, (message) =>
         handlersRef.current.onBroadcast?.(message.payload)
       )
+      .on('broadcast', { event: 'reaction' }, (message) =>
+        handlersRef.current.onReaction?.(message.payload)
+      )
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState()
         setPresenceCount(Object.keys(state).length)

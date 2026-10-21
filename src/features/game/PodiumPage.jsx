@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import StageLayout from '../../layouts/StageLayout.jsx'
 import StageTopBar, { StageControls } from '../../components/game/StageTopBar.jsx'
 import { StageLoading, StageError, StageNoSession } from '../../components/game/StageStates.jsx'
+import ConfettiBurst from '../../components/game/ConfettiBurst.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
 import PodiumCadangan2D from '../../components/game/PodiumCadangan2D.jsx'
 import LeaderboardList from '../../components/game/LeaderboardList.jsx'
@@ -160,6 +161,8 @@ export default function PodiumPage({ params = {} }) {
             Buka perpustakaan
           </Button>
         </div>
+
+        {papan.length > 0 ? <ConfettiBurst className="z-20" /> : null}
       </div>
     </StageLayout>
   )

@@ -6,11 +6,14 @@ import Card from '../../components/ui/Card.jsx'
 import BrandLoader from '../../components/common/BrandLoader.jsx'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import CharacterPicker from '../../components/game/CharacterPicker.jsx'
+import ReactionBar from '../../components/game/ReactionBar.jsx'
+import ReactionLayer from '../../components/game/ReactionLayer.jsx'
 import toast from '../../components/ui/toast.js'
 import { CHARACTERS, findCharacter } from '../../data/karakterPeserta.js'
 import { getSession, updatePlayerCharacter } from '../../data/api/game.js'
 import { bacaSesiPeserta, hapusSesiPeserta, simpanSesiPeserta } from '../../lib/pesertaSesi.js'
 import useGameChannel from '../../lib/useGameChannel.js'
+import useReaksi from '../../lib/useReaksi.js'
 
 /**
  * Ruang tunggu peserta — halaman TERPISAH dari halaman menjawab soal.
@@ -28,6 +31,7 @@ export default function WaitingPage({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
   const [status, setStatus] = useState('lobby')
   const [characterId, setCharacterId] = useState(sesi?.characterId || null)
+  const { daftar: reaksi, tambah: tambahReaksi } = useReaksi()
 
   /*
    * Ketukan cepat pada pemilih karakter bisa tiba tidak berurutan. Setiap
@@ -98,11 +102,19 @@ export default function WaitingPage({ navigate }) {
     }
   }, [sesi])
 
-  /* Langganan Realtime: kehadiran peserta + host memulai permainan. */
-  const { connected, presenceCount } = useGameChannel(sesi?.sessionId || null, {
+  /* Langganan Realtime: kehadiran peserta, host memulai, dan reaksi emoji. */
+  const { connected, presenceCount, send } = useGameChannel(sesi?.sessionId || null, {
     presenceKey: sesi?.playerId || undefined,
     onSessionChange: (row) => setStatus(row.status),
+    onReaction: tambahReaksi,
   })
+
+  const kirimReaksi = (emoji) => {
+    if (!sesi) return
+    const id = `${sesi.playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    tambahReaksi({ emoji, id })
+    send('reaction', { emoji, id })
+  }
 
   /* Begitu host memulai, pindah ke halaman soal. */
   useEffect(() => {
@@ -156,6 +168,8 @@ export default function WaitingPage({ navigate }) {
     <div className="relative flex min-h-dvh flex-col bg-canvas text-chalk">
       <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
+      <ReactionLayer reaksi={reaksi} />
+      <ReactionBar onKirim={kirimReaksi} />
 
       <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-canvas/85 px-gutter backdrop-blur-md">
         <span className="text-pin text-xs text-accent-cyan">{sesi.pin}</span>
@@ -169,7 +183,7 @@ export default function WaitingPage({ navigate }) {
         </span>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col gap-6 px-gutter py-6">
+      <main className="relative z-10 flex flex-1 flex-col gap-6 px-gutter pt-6 pb-24">
         <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-4 text-center">
           {karakterMati ? (
             <span className="grid h-64 w-full max-w-xs place-items-center rounded-panel border border-hairline bg-surface/80">

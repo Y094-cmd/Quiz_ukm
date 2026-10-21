@@ -12,10 +12,15 @@ import Switch from '../../components/ui/Switch.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import AnswerTile from '../../components/game/AnswerTile.jsx'
 import AnswerChart from '../../components/game/AnswerChart.jsx'
+import ConfettiBurst from '../../components/game/ConfettiBurst.jsx'
 import LeaderboardList from '../../components/game/LeaderboardList.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
 import PodiumCadangan2D from '../../components/game/PodiumCadangan2D.jsx'
+import ReactionLayer from '../../components/game/ReactionLayer.jsx'
 import panaskanPodium3D from '../../lib/panaskanPodium3D.js'
+import { mainkanEfek } from '../../lib/efekSuara.js'
+import { bacaEfekSuara, simpanEfekSuara } from '../../lib/preferensiSuara.js'
+import useReaksi from '../../lib/useReaksi.js'
 import { findCharacter } from '../../data/karakterPeserta.js'
 import TimerRing from '../../components/game/TimerRing.jsx'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
@@ -182,6 +187,14 @@ export default function HostView({ params = {} }) {
    */
   const [musikAktif, setMusikAktif] = useState(() => bacaPengaturanHost().musikLobi || false)
 
+  /* Efek suara sintesis (benar/salah, peserta bergabung, podium). */
+  const [efekAktif, setEfekAktif] = useState(() => bacaEfekSuara())
+  const efekAktifRef = useRef(efekAktif)
+  efekAktifRef.current = efekAktif
+
+  /* Reaksi emoji dari perangkat peserta (Broadcast, tanpa tabel baru). */
+  const { daftar: reaksi, tambah: tambahReaksi } = useReaksi()
+
   /* Mode kartu besar (gaya gambar 9): QR + PIN raksasa untuk proyektor. */
   const [posterAktif, setPosterAktif] = useState(false)
 
@@ -264,6 +277,17 @@ export default function HostView({ params = {} }) {
   useEffect(() => {
     simpanPengaturanHost({ musikLobi: musikAktif })
   }, [musikAktif])
+
+  useEffect(() => {
+    simpanEfekSuara(efekAktif)
+  }, [efekAktif])
+
+  /* Bunyi pembuka soal dan fanfar podium — hanya bila efek suara aktif. */
+  useEffect(() => {
+    if (!efekAktifRef.current) return
+    if (stage === 'question') mainkanEfek('mulai')
+    else if (stage === 'podium') mainkanEfek('podium')
+  }, [stage, questionIndex])
 
   /*
    * Musik mengikuti pilihan + tampilan: hanya bunyi saat LOBI BENAR-BENAR
@@ -386,10 +410,12 @@ export default function HostView({ params = {} }) {
   const { connected, presenceCount } = useGameChannel(sessionId, {
     onPlayerJoined: () => {
       listPlayers(sessionId).then(setPlayers).catch(() => {})
+      if (stage === 'lobby' && efekAktifRef.current) mainkanEfek('gabung')
     },
     onAnswer: () => {
       segarkanJawaban()
     },
+    onReaction: tambahReaksi,
   })
 
   /* --------------------------- Hitung mundur soal --------------------------- */
@@ -575,6 +601,31 @@ export default function HostView({ params = {} }) {
     return () => window.clearInterval(timer)
   }, [stage, sessionId, question])
 
+  /*
+   * Papan peringkat juga tetap segar selama tahapnya terbuka. Bila server
+   * masih menerima jawaban telat, baris yang berubah langsung meluncur ke
+   * posisi baru (animasi FLIP di LeaderboardList), bukan menunggu host
+   * memuat ulang halaman.
+   */
+  useEffect(() => {
+    if (stage !== 'leaderboard' || !sessionId) return undefined
+
+    let aktif = true
+    const ambil = () => {
+      getLeaderboard(sessionId)
+        .then((rows) => {
+          if (aktif) setLeaderboard(rows || [])
+        })
+        .catch(() => {})
+    }
+    ambil()
+    const timer = window.setInterval(ambil, 2000)
+    return () => {
+      aktif = false
+      window.clearInterval(timer)
+    }
+  }, [stage, sessionId])
+
   /* ------------- Waktu habis → layar Hasil tampil OTOMATIS ------------- */
   /*
    * Dulu: waktu habis hanya "mengungkap" jawaban di layar soal, host harus
@@ -704,6 +755,7 @@ export default function HostView({ params = {} }) {
               setTampilkanSoal(true)
               setBiarkanKarakter(true)
               setKunciLobi(false)
+              setEfekAktif(true)
               toast.info('Pengaturan diatur ulang', 'Semua setelan kembali ke bawaan.')
             }}
           >
@@ -735,6 +787,14 @@ export default function HostView({ params = {} }) {
           onChange={setMusikAktif}
           label="Musik lobi"
           description="Lagu latar lembut selama ruang tunggu — dihidupkan di perangkat host."
+        />
+
+        <Switch
+          id="host-efek-suara"
+          checked={efekAktif}
+          onChange={setEfekAktif}
+          label="Efek suara"
+          description="Bunyi saat peserta bergabung, soal dimulai, jawaban dinilai, dan podium. Disintesis di peramban — tanpa berkas audio."
         />
 
         <p className="mt-1 text-[11px] font-black uppercase tracking-widest text-chalk-faint">
@@ -776,7 +836,6 @@ export default function HostView({ params = {} }) {
           ['Acak urutan soal', 'Soal ditukar untuk semua peserta; menunggu urutan soal disimpan di server.'],
           ['Waktu tidak terbatas', 'Soal menunggu host tanpa hitung mundur; menunggu dukungan skor di server.'],
           ['Acak urutan jawaban', 'Pilihan jawaban ditukar pada semua perangkat.'],
-          ['Reaksi', 'Sorakan dan reaksi di layar lobi.'],
           ['Atur waktu otomatis', 'Layar soal berpindah sendiri saat semua jawab.'],
           ['Tanya-jawab', 'Kirim pertanyaan ke layar host.'],
           ['Generator nama', 'Nama acak bila pengisian nama dilewati.'],
@@ -1105,6 +1164,8 @@ export default function HostView({ params = {} }) {
       <div className="absolute inset-0 cyber-grid opacity-50" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
 
+      <ReactionLayer reaksi={reaksi} />
+
       <div className="relative flex min-h-full flex-col px-gutter py-6 lg:px-gutter-lg">
         {/* ---------------------------------- Lobi ---------------------------------- */}
         {stage === 'lobby' ? (
@@ -1127,9 +1188,15 @@ export default function HostView({ params = {} }) {
                     <span className="text-chalk">{window.location.host}/#/join</span> lalu
                     masukkan PIN
                   </p>
-                  <p className="text-pin mt-2 text-5xl leading-none text-accent-cyan sm:text-7xl">
-                    {pin?.slice(0, 3)} {pin?.slice(3)}
-                  </p>
+                  <div className="relative mt-2 w-fit">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-3 rounded-full bg-accent-cyan/20 blur-2xl animate-pulse-glow"
+                    />
+                    <p className="text-pin relative text-5xl leading-none text-accent-cyan sm:text-7xl">
+                      {pin?.slice(0, 3)} {pin?.slice(3)}
+                    </p>
+                  </div>
                   <p className="mt-3 text-xs text-chalk-faint">
                     Tidak perlu memasang aplikasi — cukup peramban.
                   </p>
@@ -1204,7 +1271,7 @@ export default function HostView({ params = {} }) {
                   {players.map((player) => (
                     <span
                       key={player.id}
-                      className="flex min-w-0 items-stretch overflow-hidden rounded-xl border border-hairline bg-surface"
+                      className="animate-rise flex min-w-0 items-stretch overflow-hidden rounded-xl border border-hairline bg-surface"
                     >
                       <span className="grid w-12 shrink-0 place-items-center border-r border-hairline bg-canvas/70 py-1.5">
                         {player.characterId ? (
@@ -1338,6 +1405,9 @@ export default function HostView({ params = {} }) {
             <div className="flex items-center gap-3">
               <TrophyIcon className="h-5 w-5 text-warning" />
               <h2 className="font-display text-xl font-bold text-chalk">Peringkat sementara</h2>
+              <Badge tone="cyan" size="sm" dot className="ml-auto">
+                Langsung
+              </Badge>
             </div>
 
             <div className="dark-scroll min-h-0 flex-1 overflow-y-auto pr-1">
@@ -1352,8 +1422,8 @@ export default function HostView({ params = {} }) {
 
         {/* ---------------------------------- Podium ---------------------------------- */}
         {stage === 'podium' ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-6">
-            <div className="flex flex-col items-center gap-2">
+          <div className="relative flex flex-1 flex-col items-center justify-center gap-6">
+            <div className="relative flex flex-col items-center gap-2">
               <Badge tone="warning" icon={TrophyIcon}>
                 Sesi selesai
               </Badge>
@@ -1378,6 +1448,8 @@ export default function HostView({ params = {} }) {
             ) : (
               <PodiumStage players={podiumTopThree} />
             )}
+
+            <ConfettiBurst className="z-20" />
           </div>
         ) : null}
       </div>

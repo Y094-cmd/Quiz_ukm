@@ -599,6 +599,17 @@ export function GoogleIcon({ className = 'h-5 w-5' }) {
   )
 }
 
+/** Wajah tersenyum untuk tombol reaksi peserta. */
+export function SmileIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.2 14.2c.9 1.3 2.2 2 3.8 2s2.9-.7 3.8-2" />
+      <path d="M9 9.6h.01M15 9.6h.01" />
+    </svg>
+  )
+}
+
 /**
  * Peta nama ikon ke komponen, supaya data konten bisa memakai string.
  */
@@ -657,4 +668,5 @@ export default {
   CardIcon,
   ScreenIcon,
   ExternalIcon,
+  SmileIcon,
 }

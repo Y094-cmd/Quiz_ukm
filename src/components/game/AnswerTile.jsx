@@ -67,13 +67,19 @@ export default function AnswerTile({
   const tone = ANSWER_TONES[slot] || ANSWER_TONES[0]
   const isButton = variant === 'button'
 
+  /*
+   * `animate-pop` / `animate-shake` dijalankan sekali saat keadaan berubah,
+   * memberi umpan balik yang terasa sebelum peserta membaca teks.
+   */
   const stateClass = {
     idle: '',
     selected: 'ring-4 ring-white/70 scale-[1.02]',
-    correct: 'ring-4 ring-success',
-    wrong: 'ring-4 ring-danger',
+    correct: 'animate-pop ring-4 ring-success',
+    wrong: 'animate-shake ring-4 ring-danger',
     dimmed: 'opacity-35 saturate-50',
   }[state]
+
+  const revealedClass = showCorrect && correct ? 'animate-pop' : ''
 
   const Tag = isButton ? 'button' : 'div'
 
@@ -90,6 +96,7 @@ export default function AnswerTile({
         isButton && !disabled && 'hover:-translate-y-0.5',
         disabled && isButton && 'cursor-not-allowed opacity-60',
         stateClass,
+        revealedClass,
         className
       )}
     >

@@ -127,6 +127,51 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  /* Kertas konfeti podium. Arah, durasi, dan jeda per potongan diatur
+   * lewat CSS variable dari komponen ConfettiBurst. */
+  .confetti-piece {
+    position: absolute;
+    top: -10vh;
+    animation: confetti-jatuh var(--durasi, 4s) linear var(--jeda, 0s) infinite;
+  }
+
+  /* Emoji reaksi peserta yang melayang naik lalu memudar. */
+  .reaksi-terbang {
+    animation: reaksi-terbang var(--durasi, 2.4s) ease-out both;
+  }
+}
+
+@keyframes confetti-jatuh {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  86% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--arah, 0px), 105vh, 0) rotate(var(--putar, 540deg));
+    opacity: 0;
+  }
+}
+
+@keyframes reaksi-terbang {
+  0% {
+    transform: translate3d(0, 16px, 0) scale(0.7);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(var(--arah, 0px), -46vh, 0) scale(1.12);
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

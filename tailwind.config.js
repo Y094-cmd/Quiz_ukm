@@ -210,6 +210,18 @@ export default {
           '0%': { transform: 'rotate(0deg)' },
           '100%': { transform: 'rotate(360deg)' },
         },
+        pop: {
+          '0%': { transform: 'scale(0.94)', opacity: '0' },
+          '62%': { transform: 'scale(1.025)', opacity: '1' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
+        shake: {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '22%': { transform: 'translateX(-6px)' },
+          '44%': { transform: 'translateX(5px)' },
+          '66%': { transform: 'translateX(-3px)' },
+          '84%': { transform: 'translateX(2px)' },
+        },
       },
       animation: {
         rise: 'rise 0.5s ease-out both',
@@ -219,6 +231,8 @@ export default {
         'pulse-glow': 'pulse-glow 3.2s ease-in-out infinite',
         shimmer: 'shimmer 1.8s linear infinite',
         'spin-slow': 'spin-slow 18s linear infinite',
+        pop: 'pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both',
+        shake: 'shake 0.42s ease-out both',
       },
     },
   },

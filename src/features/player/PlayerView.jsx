@@ -3,16 +3,25 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
+import IconButton from '../../components/ui/IconButton.jsx'
 import Input from '../../components/ui/Input.jsx'
 import BrandLoader from '../../components/common/BrandLoader.jsx'
 import AnswerTile from '../../components/game/AnswerTile.jsx'
 import AnswerChart from '../../components/game/AnswerChart.jsx'
+import ConfettiBurst from '../../components/game/ConfettiBurst.jsx'
+import ReactionBar from '../../components/game/ReactionBar.jsx'
+import ReactionLayer from '../../components/game/ReactionLayer.jsx'
 import TimerRing from '../../components/game/TimerRing.jsx'
-import { EyeOffIcon, TrophyIcon } from '../../components/common/Icons.jsx'
+import { EyeOffIcon, SpeakerIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import { findCharacter } from '../../data/karakterPeserta.js'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
+import AnimatedScore from '../../components/game/AnimatedScore.jsx'
 import PodiumStage from '../../components/game/PodiumStage.jsx'
 import useGameChannel from '../../lib/useGameChannel.js'
+import useFlipReorder from '../../lib/useFlipReorder.js'
+import { mainkanEfek } from '../../lib/efekSuara.js'
+import { bacaEfekSuara, simpanEfekSuara } from '../../lib/preferensiSuara.js'
+import useReaksi from '../../lib/useReaksi.js'
 import { bacaSesiPeserta, hapusSesiPeserta } from '../../lib/pesertaSesi.js'
 import {
   submitAnswer,
@@ -135,10 +144,26 @@ export default function PlayerView({ navigate }) {
   /* Benar bila kiriman jawaban gagal — server mungkin sudah menerimanya. */
   const raguRef = useRef(false)
 
+  const [suaraAktif, setSuaraAktif] = useState(() => bacaEfekSuara())
+  const suaraAktifRef = useRef(suaraAktif)
+  suaraAktifRef.current = suaraAktif
+
+  const { daftar: reaksi, tambah: tambahReaksi } = useReaksi()
+
   const character = findCharacter(sesi?.characterId)
   /* Posisi peserta sendiri pada papan peringkat sementara (0 = belum ada). */
   const posisiKu = leaderboard.findIndex((row) => row.id === sesi?.playerId) + 1
   const dalamDelapan = leaderboard.slice(0, 8).some((row) => row.id === sesi?.playerId)
+
+  /*
+   * Animasi peringkat peserta: daftar lama sudah tampil saat data baru tiba,
+   * jadi barisnya tinggal diluncurkan ke posisi barunya.
+   */
+  const kunciPapan = leaderboard
+    .slice(0, 8)
+    .map((row) => `${row.id}:${row.score}`)
+    .join('|')
+  const papanRef = useFlipReorder(kunciPapan, stage === STAGE.peringkat)
 
   /* Tiga besar untuk panggung podium pada layar akhir (juara → tempat ketiga),
    * sisanya jadi barisan kerumunan di belakang. Warna dari karakter tiap
@@ -189,10 +214,19 @@ export default function PlayerView({ navigate }) {
     }
   }, [])
 
+  useEffect(() => {
+    simpanEfekSuara(suaraAktif)
+  }, [suaraAktif])
+
+  useEffect(() => {
+    if (stage === STAGE.finished && suaraAktifRef.current) mainkanEfek('podium')
+  }, [stage])
+
   /* --------------------------- Langganan Realtime --------------------------- */
-  useGameChannel(sesi?.sessionId || null, {
+  const { send } = useGameChannel(sesi?.sessionId || null, {
     presenceKey: sesi?.playerId || undefined,
     onSessionChange: (row) => setSessionStatus(row.status),
+    onReaction: tambahReaksi,
   })
 
   /*
@@ -327,14 +361,17 @@ export default function PlayerView({ navigate }) {
        * TAHAP "PERINGKAT SEMENTARA" HOST — pemapan untuk perangkat peserta,
        * terutama bila bermain tanpa proyektor. Peserta melihat posisinya
        * sendiri; tidak ada tombol lanjut apa pun di sini.
+       *
+       * Papan ronde sebelumnya tampil LEBIH DULU (stage dibuka sebelum data
+       * baru diambil), sehingga saat skor baru tiba barisnya bisa meluncur
+       * ke posisi baru — bukan berkedip langsung ke urutan akhir.
        */
-      getSessionLeaderboard(sesi.sessionId).then(setLeaderboard).catch(() => {})
+      setStage(STAGE.peringkat)
       getMyPlayer(sesi.sessionId)
         .then((me) => {
           if (me) setScore(me.score)
         })
         .catch(() => {})
-      setStage(STAGE.peringkat)
       return undefined
     }
 
@@ -357,6 +394,30 @@ export default function PlayerView({ navigate }) {
     return undefined
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionStatus, sesi])
+
+  /*
+   * Selama papan peringkat terbuka, skor dibaca ulang berkala. Bila server
+   * masih menerima jawaban telat, baris yang berubah meluncur ke posisi baru
+   * lewat animasi FLIP — sama seperti yang dilihat host.
+   */
+  useEffect(() => {
+    if (stage !== STAGE.peringkat || !sesi) return undefined
+
+    let aktif = true
+    const ambil = () => {
+      getSessionLeaderboard(sesi.sessionId)
+        .then((rows) => {
+          if (aktif) setLeaderboard(rows || [])
+        })
+        .catch(() => {})
+    }
+    ambil()
+    const timer = window.setInterval(ambil, 2000)
+    return () => {
+      aktif = false
+      window.clearInterval(timer)
+    }
+  }, [stage, sesi])
 
   /*
    * Pemulihan jawaban: bila kiriman gagal karena respons hilang (padahal
@@ -400,6 +461,7 @@ export default function PlayerView({ navigate }) {
     }
     setLastResult({ correct: false, points: 0, timeout: true })
     setStage(STAGE.feedback)
+    if (suaraAktifRef.current) mainkanEfek('salah')
   }, [question, pulihkanJawaban])
 
   /* ------------------------- Hitung mundur dari server ------------------------- */
@@ -460,6 +522,7 @@ export default function PlayerView({ navigate }) {
           { questionId: soal.id, correct: hasil.correct, points: hasil.points },
         ])
         if (hasil.correct) setScore((value) => value + hasil.points)
+        if (suaraAktifRef.current) mainkanEfek(hasil.correct ? 'benar' : 'salah')
       } catch (issue) {
         raguRef.current = true
 
@@ -510,6 +573,7 @@ export default function PlayerView({ navigate }) {
         { questionId: soal.id, correct: hasil.correct, points: hasil.points },
       ])
       if (hasil.correct) setScore((value) => value + hasil.points)
+      if (suaraAktifRef.current) mainkanEfek(hasil.correct ? 'benar' : 'salah')
     } catch (issue) {
       raguRef.current = true
 
@@ -534,6 +598,16 @@ export default function PlayerView({ navigate }) {
     pindah('join')
   }
 
+  const kirimReaksi = useCallback(
+    (emoji) => {
+      if (!sesi) return
+      const id = `${sesi.playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      tambahReaksi({ emoji, id })
+      send('reaction', { emoji, id })
+    },
+    [sesi, tambahReaksi, send]
+  )
+
   const benar = answers.filter((item) => item.correct).length
 
   if (!sesi) {
@@ -548,6 +622,8 @@ export default function PlayerView({ navigate }) {
     <div className="relative flex min-h-dvh flex-col bg-canvas text-chalk">
       <div className="pointer-events-none absolute inset-0 cyber-grid opacity-40" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
+      <ReactionLayer reaksi={reaksi} />
+      {stage === STAGE.finished ? <ConfettiBurst className="z-20" /> : null}
 
       <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-canvas/85 px-gutter backdrop-blur-md">
         <span className="text-pin text-xs text-accent-cyan">{sesi.pin}</span>
@@ -556,14 +632,22 @@ export default function PlayerView({ navigate }) {
         </span>
 
         <span className="ml-auto flex items-center gap-2">
+          <IconButton
+            icon={(props) => <SpeakerIcon {...props} dentang={suaraAktif} />}
+            label={suaraAktif ? 'Matikan efek suara' : 'Nyalakan efek suara'}
+            size="sm"
+            onClick={() => setSuaraAktif((nilai) => !nilai)}
+          />
           <Badge tone={online ? 'success' : 'danger'} size="sm" dot>
             {online ? 'Terhubung' : 'Terputus'}
           </Badge>
           <span className="font-mono text-sm font-bold text-chalk">
-            {score.toLocaleString('id-ID')}
+            <AnimatedScore value={score} />
           </span>
         </span>
       </header>
+
+      {stage !== STAGE.menunggu ? <ReactionBar onKirim={kirimReaksi} /> : null}
 
       {!online ? (
         <div
@@ -574,7 +658,7 @@ export default function PlayerView({ navigate }) {
         </div>
       ) : null}
 
-      <main className="relative z-10 flex flex-1 flex-col px-gutter py-6">
+      <main className="relative z-10 flex flex-1 flex-col px-gutter pt-6 pb-24">
         {/* ---------------------------- Menunggu soal ---------------------------- */}
         {stage === STAGE.menunggu ? (
           <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-5 text-center">
@@ -684,7 +768,7 @@ export default function PlayerView({ navigate }) {
             {lastResult ? (
               <div
                 className={
-                  'flex items-center gap-4 rounded-card border px-4 py-3.5 ' +
+                  'animate-rise flex items-center gap-4 rounded-card border px-4 py-3.5 ' +
                   (lastResult.correct ? 'border-success/35 bg-success/12' : 'border-danger/35 bg-danger/12')
                 }
               >
@@ -749,12 +833,13 @@ export default function PlayerView({ navigate }) {
               {leaderboard.length === 0 ? (
                 <BrandLoader label="Menghitung peringkat" />
               ) : (
-                <ol className="flex flex-col gap-1">
+                <ol ref={papanRef} className="relative flex flex-col gap-1">
                   {leaderboard.slice(0, 8).map((row) => (
                     <li
                       key={row.id}
+                      data-flip-key={row.id}
                       className={
-                        'flex items-center gap-3 rounded-xl px-2.5 py-2 ' +
+                        'relative flex items-center gap-3 rounded-xl px-2.5 py-2 ' +
                         (row.id === sesi?.playerId ? 'bg-accent-violet/20 ring-1 ring-accent-violet/45' : '')
                       }
                     >
@@ -769,7 +854,9 @@ export default function PlayerView({ navigate }) {
                       <span className="min-w-0 flex-1 truncate text-sm font-bold text-chalk">
                         {row.name}
                       </span>
-                      <span className="font-mono text-sm font-bold text-accent-cyan">{row.score}</span>
+                      <span className="font-mono text-sm font-bold text-accent-cyan">
+                        <AnimatedScore value={row.score} />
+                      </span>
                     </li>
                   ))}
                 </ol>
@@ -806,8 +893,8 @@ export default function PlayerView({ navigate }) {
               className={
                 'flex flex-col items-center gap-3 rounded-card border px-6 py-10 text-center ' +
                 (lastResult.correct
-                  ? 'border-success/35 bg-success/12'
-                  : 'border-danger/35 bg-danger/12')
+                  ? 'animate-pop border-success/35 bg-success/12'
+                  : 'animate-shake border-danger/35 bg-danger/12')
               }
             >
               <CharacterAvatar
@@ -840,9 +927,7 @@ export default function PlayerView({ navigate }) {
             <div className="grid grid-cols-3 gap-3">
               <Card padding="md" className="flex flex-col items-center gap-1">
                 <span className="text-xs font-bold text-chalk-faint">Skor</span>
-                <span className="font-mono text-lg font-bold text-chalk">
-                  {score.toLocaleString('id-ID')}
-                </span>
+                <AnimatedScore value={score} className="font-mono text-lg font-bold text-chalk" />
               </Card>
               <Card padding="md" className="flex flex-col items-center gap-1">
                 <span className="text-xs font-bold text-chalk-faint">Benar</span>
