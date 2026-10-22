@@ -1,30 +1,34 @@
 /**
  * ============================================================================
- * FILE 2 — Registry aset & geometri karakter 2D bergaya Kahoot.
+ * FILE 2 — Registry aset & geometri karakter 2D bergaya Kahoot (aset "10").
  * ============================================================================
- * Sumber aset: src/assets/karakter (salinan "karakter 2d/5" yang ikut repo —
- * folder mentah sengaja di-gitignore, salinan ini justru memastikan build
- * Vercel selalu menemukannya). Semuanya PNG transparan berbagi kanvas 408x612.
- * Dua data yang dilampirkan:
+ * Aset adalah potongan PNG hasil scripts/generate-peta-karakter.mjs — sheet
+ * "karakter 2d/10" dipecah per komponen dan label tulisan tangannya dibuang:
  *
- *   1. URL_PETA — hasil import.meta.glob: nama berkas → URL aset bundel.
- *   2. petaKarakter — peta bounding-box yang dihasilkan
- *      scripts/generate-peta-karakter.mjs (posisi + ukuran isi kaca tiap PNG).
+ *   badan-1.png      torso   (slot NATIVE — kembali ke posisi asal sheet)
+ *   badan-2.png      sepasang sepatu (slot NATIVE)
+ *   kepala-1..3.png  3 varian wajah (netral / senyum / terbahak)
+ *   mata-1..3.png    3 varian mata (biasa / tertawa / sedih)
+ *   aksesoris-1..5.png  senter, pintu, baling-baling, dorayaki, tali&kantong
  *
- * Kebijakan penyusunan: PNG-png ini adalah SHEET VARIAN — tiap potongan
- * digambar di titik berbeda di kanvas bersamanya, jadi tumpukan mentah 1:1
- * tidak membentuk sosok. Kompisisi dibentuk oleh SLOT_BAGIAN: kotak target
- * (satuan px kanvas 408x612) tempat AREA ISI tiap potongan harus mendarat;
- * gayaLapisan() menggeser-menskalakan gambar supaya bbox isinya persis masuk
- * slot. Angka slot di-tuning lewat tombol debug bbox (kotak putus-putus di
- * panggung). Berganti berkas (misal mata happy → sad) otomatis terpaskan ke
- * slot yang sama dari bbox masing-masing.
+ * Geometri keseluruhan bersumber TUNGGAL dari `susunan` di peta-karakter.json:
+ * slot kotak target (satuan px kanvas 409x610) per berkas. Daftar varian
+ * diturunkan dari nama berkas (konvensi "prefiks-indeks.png") lewat
+ * import.meta.glob, jadi menambah varian PNG baru cukup lempar berkasnya —
+ * tanpa menyentuh TypeScript.
  * ============================================================================
  */
 import type { CSSProperties } from 'react'
 
 import type { KarakterEkspresi } from '../types/character'
 import petaJson from '../assets/peta-karakter.json'
+
+/* URL semua PNG folder aset lewat scanning glob (eager) supaya bundel memuat. */
+const URL_PETA = import.meta.glob('../assets/karakter/*.png', {
+  eager: true,
+  import: 'default',
+  query: '?url',
+}) as Record<string, string>
 
 /** peta-karakter.json — dibangkitkan ulang oleh generate-peta-karakter.mjs. */
 interface EntriPeta {
@@ -33,16 +37,23 @@ interface EntriPeta {
   bbox: { x: number; y: number; w: number; h: number }
   gagal?: string
 }
-const PETA = petaJson as unknown as Record<string, EntriPeta>
-
-/* URL semua PNG folder 5 lewat scanning glob (eager) supaya bundel memuatnya. */
-const URL_PETA = import.meta.glob('../assets/karakter/*.png', {
-  eager: true,
-  import: 'default',
-  query: '?url',
-}) as Record<string, string>
+interface SlotSusunan {
+  x: number
+  y: number
+  width: number
+}
+interface SusunanKarakter {
+  kanvas: { w: number; h: number }
+  badan: Record<string, SlotSusunan>
+  kepala: Record<string, SlotSusunan>
+  mata: Record<string, SlotSusunan>
+  aksesori: Record<string, SlotSusunan>
+}
+const PETA = petaJson as unknown as Record<string, EntriPeta | SusunanKarakter>
+const SUSUNAN = PETA.susunan as SusunanKarakter
 
 const FOLDER = '/src/assets/karakter/'
+void FOLDER
 
 /** Kunci aset tak dikenal → null + peringatan; komponen boleh skip layer. */
 export function urlBagian(berkas: string): string | null {
@@ -51,64 +62,51 @@ export function urlBagian(berkas: string): string | null {
   return url ?? null
 }
 
-/** Impor JSON tidak tergantung urutan deklarasi; `!` aman karena berkas ada. */
-const KANVAS = {
-  /* Semua aset folder ini berbagi 408x612 (hasil pemindaian). */
-  w: PETA['KEPALA 1.png'] ? PETA['KEPALA 1.png'].w : 408,
-  h: PETA['KEPALA 1.png'] ? PETA['KEPALA 1.png'].h : 612,
-}
+/** Kanvas aset dari susunan (409x610). */
+const KANVAS = SUSUNAN.kanvas
 
-/* ---------------------------------------------------------------------------
- * GEOMETRI PANGGUNG — slot ber-satuan px kanvas
- *
- * Rasio panggung mengikuti kanvas aset (408/612). Karena panggung dan kanvas
- * kini MEMBAGI rasio yang sama, seluruh konversi px→persen konsisten: satu
- * sumbu berbagi satu faktor (x/408*100 untuk lebar, y/612*100 untuk tinggi).
- * Semua slot memakai SATUAN PXL KANVAS, bukan persen campuran (sumber bug
- * versi pertama).
- * --------------------------------------------------------------------------- */
+/* Rasio panggung = rasio kanvas aset; konversi px→persen jadi satu faktor. */
 export const RASIO_PANGGUNG = KANVAS.w / KANVAS.h
 
-export type KunciBagian = 'kepala' | 'mata' | 'badan' | 'tangan' | 'kaki' | 'aksesori'
+export type KunciBagian = 'badan' | 'sepatu' | 'kepala' | 'mata' | 'aksesori'
 
-/** Kotak target (px kanvas) tempat AREA ISI potongan harus mendarat. */
+/** Kelompok susunan yang menampung slot suatu kunci lapisan. */
+const KELOMPOK_SUSUNAN: Record<KunciBagian, 'badan' | 'kepala' | 'mata' | 'aksesori'> = {
+  badan: 'badan',
+  sepatu: 'badan',
+  kepala: 'kepala',
+  mata: 'mata',
+  aksesori: 'aksesori',
+}
+
+/** Z-index semantik tiap lapisan: sepatu paling bawah → aksesori paling atas. */
+export const URUTAN_LAYER: Record<KunciBagian, number> = {
+  sepatu: 15,
+  badan: 20,
+  kepala: 40,
+  mata: 45,
+  aksesori: 50,
+}
+
 export interface SlotBagian {
   x: number
   y: number
   width: number
 }
 
-/** Z-index semantik tiap lapisan: kaki paling bawah → aksesori paling atas. */
-export const URUTAN_LAYER: Record<KunciBagian, number> = {
-  kaki: 10,
-  badan: 20,
-  tangan: 30,
-  kepala: 40,
-  mata: 45,
-  aksesori: 50,
-}
-
-/*
- * Nilai tuning komposisi doll (dipuji lewat toolbar debug bbox):
- *   kepala   kepala besar khas Kahoot di atas tengah
- *   mata     strip mata tepat di garis mata wajah kepala
- *   badan    torso di tengah, ada jarak leher dari kepala
- *   tangan   sepasang tangan mengapit torso
- *   kaki     telapak di bawah torso
- *   aksesori aksesori kecil di dada/lencana
- */
-export const SLOT_BAGIAN: Record<KunciBagian, SlotBagian> = {
-  kepala: { x: 99, y: 14, width: 210 },
-  mata: { x: 149, y: 128, width: 110 },
-  badan: { x: 119, y: 240, width: 170 },
-  tangan: { x: 129, y: 300, width: 150 },
-  kaki: { x: 139, y: 450, width: 130 },
-  aksesori: { x: 206, y: 272, width: 64 },
+/** Baca slot berkas dari susunan; hilang → null + warn (komponen bisa skip). */
+export function slotUntuk(kunci: KunciBagian, berkas: string): SlotBagian | null {
+  const slot = SUSUNAN[KELOMPOK_SUSUNAN[kunci]]?.[berkas]
+  if (!slot) {
+    console.warn(`[characterRegistry] Slot susunan hilang untuk ${berkas}; layer dilewati.`)
+    return null
+  }
+  return { x: slot.x, y: slot.y, width: slot.width }
 }
 
 /** Hitung style CSS: geser-menskalakan gambar hingga isi PNG pas ke slot. */
 export function gayaLapisan(slot: SlotBagian, kunci: KunciBagian, berkas: string): CSSProperties | null {
-  const entri = PETA[berkas]
+  const entri = PETA[berkas] as EntriPeta | undefined
   if (!entri || entri.gagal) {
     console.warn(`[characterRegistry] Peta bbox hilang untuk ${berkas}; layer dilewati.`)
     return null
@@ -129,9 +127,8 @@ export function gayaLapisan(slot: SlotBagian, kunci: KunciBagian, berkas: string
   }
 }
 
-/** Kotak debug: slot dikonversi ke persen panggung (kotak putus-putus). */
-export function slotPersen(kunci: KunciBagian): CSSProperties {
-  const slot = SLOT_BAGIAN[kunci]
+/** Kotak debug: satu slot (px kanvas) dikonversi ke persen panggung. */
+export function slotPersen(slot: SlotBagian): CSSProperties {
   return {
     position: 'absolute',
     zIndex: 99,
@@ -143,10 +140,23 @@ export function slotPersen(kunci: KunciBagian): CSSProperties {
 }
 
 /* ---------------------------------------------------------------------------
- * DAFTAR VARIANT — bisa diperluas cukup dengan menambah entri + PNG baru.
- * id yang lewat sini menjadi kontrak API (field accessory) — jangan ganti
- * sembarangan tanpa menyesuaikan SYSTEM_PROMPT_GLM.
+ * DAFTAR VARIANT — diturunkan dari nama berkas yang tersedia di glob.
+ * Konvensi: 'prefiks-N.png'. Label per indeks disimpan rapi di bawah; indeks
+ * melampaui tabel diberi label generik ("Kepala 4"), jadi cukup tambah PNG.
  * --------------------------------------------------------------------------- */
+
+const NAMA_BERKAS = Object.keys(URL_PETA).map((kunci) => kunci.split('/').pop() ?? '')
+
+/** Deret berkas sesuai konvensi prefiks-N.png, terurut nomor. */
+function daftarNomor(prefiks: string): string[] {
+  return NAMA_BERKAS.map((nama) => {
+    const cocok = nama.match(new RegExp(`^${prefiks}-(\\d+)\\.png$`))
+    return cocok ? { nama, no: Number(cocok[1]) } : null
+  })
+    .filter((isi): isi is { nama: string; no: number } => isi !== null)
+    .sort((a, b) => a.no - b.no)
+    .map((isi) => isi.nama)
+}
 
 export interface OpsiBagian {
   id: string
@@ -154,34 +164,44 @@ export interface OpsiBagian {
   berkas: string
 }
 
-/** KEPALA 3.png dipangkas dari daftar: cuma rambut tanpa wajah, tak layak jadi kepala penuh. */
-export const KEPALA_OPSI: OpsiBagian[] = [
-  { id: 'kepala-berambut', label: 'Kepala berambut biru', berkas: 'KEPALA 2.png' },
-  { id: 'kepala-botak', label: 'Kepala botak', berkas: 'KEPALA 1.png' },
-]
+/** Label varian; urutan mengikuti nomor berkas. */
+const LABEL_KEPALA = ['Kepala netral', 'Kepala senyum', 'Kepala terbahak']
+const LABEL_BADAN = ['Torso awan', 'Sepasang sepatu']
 
-export const BAJU_OPSI: OpsiBagian[] = [
-  { id: 'baju-rompi', label: 'Rompi awan', berkas: 'BAJU 3.png' },
-  { id: 'baju-jubah', label: 'Jubah awan', berkas: 'BAJU 2.png' },
-]
+export const KEPALA_OPSI: OpsiBagian[] = daftarNomor('kepala').map((berkas, i) => ({
+  id: berkas.replace('.png', ''),
+  label: LABEL_KEPALA[i] ?? `Kepala ${i + 1}`,
+  berkas,
+}))
 
-export const KAKI_BERKAS = 'KAKI.png'
-export const TANGAN_BERKAS = 'TANGAN.png'
+/** Opsi "badan" (torso). badan-2 dipisah jadi layer sepatu yang selalu tampil. */
+export const SEPATU_BERKAS = 'badan-2.png'
+export const BADAN_OPSI: OpsiBagian[] = daftarNomor('badan')
+  .filter((berkas) => berkas !== SEPATU_BERKAS)
+  .map((berkas, i) => ({
+    id: berkas.replace('.png', ''),
+    label: LABEL_BADAN[i] ?? `Badan ${i + 1}`,
+    berkas,
+  }))
 
 export interface OpsiAksesori {
   id: string
   label: string
   berkas: string | null
 }
-export const AKSESORI_OPSI: OpsiAksesori[] = [
-  { id: 'aksesoris-1', label: 'Pita merah', berkas: 'AKSESORIS.png' },
-  { id: 'aksesoris-2', label: 'Aksesoris 2', berkas: 'AKSESORIS 2.png' },
-  { id: 'aksesoris-3', label: 'Aksesoris 3', berkas: 'AKSESORIS 3.png' },
-  { id: 'aksesoris-5', label: 'Aksesoris 5', berkas: 'AKSESORIS 5.png' },
-  { id: 'aksesoris-6', label: 'Aksesoris 6', berkas: 'AKSESORIS 6.png' },
-  { id: 'aksesoris-7', label: 'Origami kupu kupu', berkas: 'AKSESORIS 7.png' },
-  { id: 'aksesoris-8', label: 'Aksesoris 8', berkas: 'AKSESORIS 8.png' },
+const LABEL_AKSESORI = [
+  'Senter pembesar',
+  'Pintu kemana saja',
+  'Baling-baling bambu',
+  'Dorayaki',
+  'Tali & kantong ajaib',
 ]
+
+export const AKSESORI_OPSI: OpsiAksesori[] = daftarNomor('aksesoris').map((berkas, i) => ({
+  id: berkas.replace('.png', ''),
+  label: LABEL_AKSESORI[i] ?? `Aksesoris ${i + 1}`,
+  berkas,
+}))
 
 /** Peta id → berkas untuk validasi cepat (dipakai glmService). */
 export const AKSESORI_BERKAS: Record<string, string> = AKSESORI_OPSI.reduce(
@@ -194,16 +214,15 @@ export const AKSESORI_BERKAS: Record<string, string> = AKSESORI_OPSI.reduce(
 
 /*
  * Ekspresi → aset mata. null berarti pakai wajah asli kepala (tak ada layer
- * mata tambahan). 'angry' & 'surprised' menunggu aset ekspresi khusus —
- * disetel sementara ke seni paling mendekat + komentar menandai placeholder;
+ * mata tambahan). 'angry' menunggu aset mata marah — disetel null sementara;
  * begitu PNG ekspresi baru ada, cukup tukar string di baris ini.
  */
 export const MATA_EKSPRESI: Record<KarakterEkspresi, string | null> = {
   neutral: null, // wajah bawaan kepala sudah membawa mata terlukis
-  happy: 'MATA 3.png', // mata terpejam menyengat
-  sad: 'MATA 4.png', // mata berkaca-kaca (air mata)
-  angry: 'MATA 2.png', // PLACEHOLDER — aset mata marah belum tersedia
-  surprised: 'MATA 4.png', // PLACEHOLDER — aset mata kaget belum tersedia
+  happy: 'mata-2.png', // mata terpejam bahagia
+  sad: 'mata-3.png', // mata berkaca-kaca (air mata)
+  angry: null, // PLACEHOLDER — aset mata marah belum tersedia
+  surprised: 'mata-1.png', // mata bulat terbuka besar
 }
 
 /** Daftar id aksesori yang sah; dipakai validator jawaban GLM. */

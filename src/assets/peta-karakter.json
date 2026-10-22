@@ -1,240 +1,341 @@
 {
-  "AKSESORIS 2.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 306,
-      "y": 185,
-      "w": 77,
-      "h": 37
-    },
-    "statistik": {
-      "opak": 2274,
-      "transparan": 247422
-    }
+ "badan-1.png": {
+  "w": 174,
+  "h": 206,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 174,
+   "h": 206
   },
-  "AKSESORIS 3.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 297,
-      "y": 253,
-      "w": 95,
-      "h": 31
-    },
-    "statistik": {
-      "opak": 2047,
-      "transparan": 247649
-    }
-  },
-  "AKSESORIS 5.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 324,
-      "y": 339,
-      "w": 71,
-      "h": 43
-    },
-    "statistik": {
-      "opak": 2028,
-      "transparan": 247668
-    }
-  },
-  "AKSESORIS 6.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 164,
-      "y": 501,
-      "w": 78,
-      "h": 37
-    },
-    "statistik": {
-      "opak": 2311,
-      "transparan": 247385
-    }
-  },
-  "AKSESORIS 7.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 29,
-      "y": 490,
-      "w": 118,
-      "h": 95
-    },
-    "statistik": {
-      "opak": 4411,
-      "transparan": 245285
-    }
-  },
-  "AKSESORIS 8.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 340,
-      "y": 415,
-      "w": 37,
-      "h": 41
-    },
-    "statistik": {
-      "opak": 1231,
-      "transparan": 248465
-    }
-  },
-  "AKSESORIS.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 206,
-      "y": 181,
-      "w": 50,
-      "h": 38
-    },
-    "statistik": {
-      "opak": 1402,
-      "transparan": 248294
-    }
-  },
-  "BAJU 2.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 22,
-      "y": 306,
-      "w": 127,
-      "h": 148
-    },
-    "statistik": {
-      "opak": 12097,
-      "transparan": 237599
-    }
-  },
-  "BAJU 3.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 173,
-      "y": 332,
-      "w": 100,
-      "h": 123
-    },
-    "statistik": {
-      "opak": 8666,
-      "transparan": 241030
-    }
-  },
-  "KAKI.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 286,
-      "y": 522,
-      "w": 104,
-      "h": 63
-    },
-    "statistik": {
-      "opak": 3554,
-      "transparan": 246142
-    }
-  },
-  "KEPALA 1.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 164,
-      "y": 35,
-      "w": 86,
-      "h": 82
-    },
-    "statistik": {
-      "opak": 5342,
-      "transparan": 244354
-    }
-  },
-  "KEPALA 2.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 18,
-      "y": 22,
-      "w": 104,
-      "h": 107
-    },
-    "statistik": {
-      "opak": 8550,
-      "transparan": 241146
-    }
-  },
-  "KEPALA 3.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 295,
-      "y": 29,
-      "w": 98,
-      "h": 94
-    },
-    "statistik": {
-      "opak": 5489,
-      "transparan": 244207
-    }
-  },
-  "MATA 2.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 40,
-      "y": 181,
-      "w": 87,
-      "h": 23
-    },
-    "statistik": {
-      "opak": 1174,
-      "transparan": 248522
-    }
-  },
-  "MATA 3.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 39,
-      "y": 234,
-      "w": 89,
-      "h": 29
-    },
-    "statistik": {
-      "opak": 629,
-      "transparan": 249067
-    }
-  },
-  "MATA 4.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 186,
-      "y": 244,
-      "w": 89,
-      "h": 41
-    },
-    "statistik": {
-      "opak": 1701,
-      "transparan": 247995
-    }
-  },
-  "TANGAN.png": {
-    "w": 408,
-    "h": 612,
-    "bbox": {
-      "x": 166,
-      "y": 523,
-      "w": 97,
-      "h": 57
-    },
-    "statistik": {
-      "opak": 2732,
-      "transparan": 246964
-    }
+  "statistik": {
+   "sumber": "karakter 2d/10/BADAN DAN KAKI.png @x216 y275",
+   "posisiAsal": {
+    "x": 216,
+    "y": 275,
+    "w": 174,
+    "h": 206,
+    "area": 20011
+   }
   }
+ },
+ "badan-2.png": {
+  "w": 127,
+  "h": 64,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 127,
+   "h": 64
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/BADAN DAN KAKI.png @x239 y519",
+   "posisiAsal": {
+    "x": 239,
+    "y": 519,
+    "w": 127,
+    "h": 64,
+    "area": 4910
+   }
+  }
+ },
+ "kepala-1.png": {
+  "w": 114,
+  "h": 93,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 114,
+   "h": 93
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/KEPALA.png @x25 y18",
+   "posisiAsal": {
+    "x": 25,
+    "y": 18,
+    "w": 114,
+    "h": 93,
+    "area": 5203
+   }
+  }
+ },
+ "kepala-2.png": {
+  "w": 113,
+  "h": 93,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 113,
+   "h": 93
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/KEPALA.png @x152 y18",
+   "posisiAsal": {
+    "x": 152,
+    "y": 18,
+    "w": 113,
+    "h": 93,
+    "area": 5173
+   }
+  }
+ },
+ "kepala-3.png": {
+  "w": 113,
+  "h": 93,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 113,
+   "h": 93
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/KEPALA.png @x277 y18",
+   "posisiAsal": {
+    "x": 277,
+    "y": 18,
+    "w": 113,
+    "h": 93,
+    "area": 6742
+   }
+  }
+ },
+ "mata-1.png": {
+  "w": 97,
+  "h": 29,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 97,
+   "h": 29
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/MATA.png @x41 y169",
+   "posisiAsal": {
+    "x": 41,
+    "y": 169,
+    "w": 97,
+    "h": 29,
+    "area": 847
+   }
+  }
+ },
+ "mata-2.png": {
+  "w": 99,
+  "h": 34,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 99,
+   "h": 34
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/MATA.png @x40 y235",
+   "posisiAsal": {
+    "x": 40,
+    "y": 235,
+    "w": 99,
+    "h": 34,
+    "area": 987
+   }
+  }
+ },
+ "mata-3.png": {
+  "w": 99,
+  "h": 39,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 99,
+   "h": 39
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/MATA.png @x40 y297",
+   "posisiAsal": {
+    "x": 40,
+    "y": 297,
+    "w": 99,
+    "h": 39,
+    "area": 1755
+   }
+  }
+ },
+ "aksesoris-1.png": {
+  "w": 137,
+  "h": 59,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 137,
+   "h": 59
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/AKSESORIS.png @x230 y174",
+   "posisiAsal": {
+    "x": 230,
+    "y": 174,
+    "w": 137,
+    "h": 59,
+    "area": 5825
+   }
+  }
+ },
+ "aksesoris-2.png": {
+  "w": 39,
+  "h": 45,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 39,
+   "h": 45
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/AKSESORIS.png @x117 y360",
+   "posisiAsal": {
+    "x": 117,
+    "y": 360,
+    "w": 39,
+    "h": 45,
+    "area": 1539
+   }
+  }
+ },
+ "aksesoris-3.png": {
+  "w": 61,
+  "h": 31,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 61,
+   "h": 31
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/AKSESORIS.png @x36 y374",
+   "posisiAsal": {
+    "x": 36,
+    "y": 374,
+    "w": 61,
+    "h": 31,
+    "area": 807
+   }
+  }
+ },
+ "aksesoris-4.png": {
+  "w": 98,
+  "h": 25,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 98,
+   "h": 25
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/AKSESORIS.png @x49 y459",
+   "posisiAsal": {
+    "x": 49,
+    "y": 459,
+    "w": 98,
+    "h": 25,
+    "area": 2176
+   }
+  }
+ },
+ "aksesoris-5.png": {
+  "w": 85,
+  "h": 56,
+  "bbox": {
+   "x": 0,
+   "y": 0,
+   "w": 85,
+   "h": 56
+  },
+  "statistik": {
+   "sumber": "karakter 2d/10/AKSESORIS.png @x56 y513",
+   "posisiAsal": {
+    "x": 56,
+    "y": 513,
+    "w": 85,
+    "h": 56,
+    "area": 1349
+   }
+  }
+ },
+ "susunan": {
+  "kanvas": {
+   "w": 409,
+   "h": 610
+  },
+  "badan": {
+   "badan-1.png": {
+    "x": 216,
+    "y": 275,
+    "width": 174
+   },
+   "badan-2.png": {
+    "x": 239,
+    "y": 479,
+    "width": 127
+   }
+  },
+  "kepala": {
+   "kepala-1.png": {
+    "x": 225,
+    "y": 167,
+    "width": 157
+   },
+   "kepala-2.png": {
+    "x": 225,
+    "y": 167,
+    "width": 156
+   },
+   "kepala-3.png": {
+    "x": 225,
+    "y": 167,
+    "width": 156
+   }
+  },
+  "mata": {
+   "mata-1.png": {
+    "x": 258,
+    "y": 180,
+    "width": 91
+   },
+   "mata-2.png": {
+    "x": 258,
+    "y": 180,
+    "width": 91
+   },
+   "mata-3.png": {
+    "x": 258,
+    "y": 180,
+    "width": 91
+   }
+  },
+  "aksesori": {
+   "aksesoris-1.png": {
+    "x": 203,
+    "y": 406,
+    "width": 64
+   },
+   "aksesoris-2.png": {
+    "x": 211,
+    "y": 392,
+    "width": 48
+   },
+   "aksesoris-3.png": {
+    "x": 203,
+    "y": 404,
+    "width": 64
+   },
+   "aksesoris-4.png": {
+    "x": 189,
+    "y": 408,
+    "width": 92
+   },
+   "aksesoris-5.png": {
+    "x": 199,
+    "y": 396,
+    "width": 72
+   }
+  }
+ }
 }

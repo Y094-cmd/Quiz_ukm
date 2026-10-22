@@ -48,7 +48,7 @@ export const SYSTEM_PROMPT_GLM = [
   'Aturan:',
   '- action: kata kerja fisik (lompat→jump, memantul→bounce, lambai tangan→wave, gemetar→shake, diam→idle).',
   '- expression: emosi wajah (senang→happy, sedih→sad, marah→angry, kaget→surprised, netral→neutral).',
-  '- accessory: HARUS salah satu dari ["aksesoris-1","aksesoris-2","aksesoris-3","aksesoris-5","aksesoris-6","aksesoris-7","aksesoris-8"], atau null bila perintah tidak menyebut aksesori.',
+  '- accessory: HARUS salah satu dari ["aksesoris-1","aksesoris-2","aksesoris-3","aksesoris-4","aksesoris-5"], atau null bila perintah tidak menyebut aksesori.',
   '- message: dialog pendek maksimal 140 karakter, bahasa Indonesia, sesuai emosi mascot.',
   '- Kembalikan HANYA objek JSON; tidak ada karakter lain di luar objek.',
 ].join('\n')

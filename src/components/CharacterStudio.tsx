@@ -14,7 +14,7 @@ import { useState } from 'react'
 import type { KarakterState } from '../types/character'
 import {
   AKSESORI_OPSI,
-  BAJU_OPSI,
+  BADAN_OPSI,
   KARAKTER_AWAL,
   KEPALA_OPSI,
   labelAksesori,
@@ -82,7 +82,7 @@ export default function CharacterStudio() {
   const [memuat, setMemuat] = useState(false)
   const [riwayat, setRiwayat] = useState<RiwayatItem[]>([])
   const [kepalaId, setKepalaId] = useState<string>(KEPALA_OPSI[0].id)
-  const [badanId, setBadanId] = useState<string>(BAJU_OPSI[0].id)
+  const [badanId, setBadanId] = useState<string>(BADAN_OPSI[0].id)
   const [debug, setDebug] = useState(false)
 
   /** Kirim prompt ke GLM/simulasi; state hanya berubah bila jawaban sah. */
@@ -302,10 +302,10 @@ export default function CharacterStudio() {
                 </div>
                 <div>
                   <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-chalk-faint">
-                    Baju
+                    Badan
                   </p>
                   <div className="mt-2 flex flex-col gap-1.5">
-                    {BAJU_OPSI.map((opsi) => (
+                    {BADAN_OPSI.map((opsi) => (
                       <button
                         key={opsi.id}
                         type="button"

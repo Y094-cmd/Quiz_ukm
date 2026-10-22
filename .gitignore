@@ -12,6 +12,7 @@ dist-ssr/
 # Alat & konfigurasi lokal (catatan agen, editor, Vercel)
 .claude/
 .workbuddy-ai/
+.qoder/
 memoriweb/
 .vercel
 .vscode/*
@@ -38,3 +39,7 @@ preview-karakter.html
 
 # Bahan mentah potongan karakter (kerjaan user, sengaja di luar repo)
 karakter 2d/
+
+# Hasil uji visual lokal (dibuat ulang tiap generator dijalankan)
+uji-aset.html
+uji-karakter.html
