@@ -10,6 +10,7 @@ import ReportsPage from '../features/reports/ReportsPage.jsx'
 import GroupsPage from '../features/groups/GroupsPage.jsx'
 import ProfilePage from '../features/profile/ProfilePage.jsx'
 import StudioPage from '../features/creator/StudioPage.jsx'
+import CharacterStudio from '../components/CharacterStudio.tsx'
 import HostView from '../features/host/HostView.jsx'
 import PlayerView from '../features/player/PlayerView.jsx'
 import JoinPage from '../features/player/JoinPage.jsx'
@@ -125,6 +126,14 @@ export const ROUTES = [
     layout: 'dev',
     element: ProfilePage,
     protected: true,
+  },
+  {
+    id: 'karakter',
+    path: 'karakter',
+    label: 'Karakter Studio',
+    group: 'aplikasi',
+    layout: 'dev',
+    element: CharacterStudio,
   },
 
   /* ------------------------------ Permainan ------------------------------ */

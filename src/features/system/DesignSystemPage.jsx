@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
 import { Scene3D } from '../../components/three'
+import CharacterLottie from '../../components/game/CharacterLottie.jsx'
 import AppLayout from '../../layouts/AppLayout.jsx'
 import StageLayout from '../../layouts/StageLayout.jsx'
 import {
@@ -69,6 +70,7 @@ const SECTIONS = [
   { id: 'umpan-balik', label: 'Umpan Balik' },
   { id: 'overlay', label: 'Modal & Tab' },
   { id: 'aset-3d', label: 'Aset 3D' },
+  { id: 'animasi', label: 'Aset 2D (Lottie)' },
   { id: 'layout', label: 'Layout' },
 ]
 
@@ -709,6 +711,36 @@ export default function DesignSystemPage() {
                   Integrasi penuh ke hero landing page dikerjakan pada Phase 3.
                 </p>
               </Card>
+            </div>
+          </Section>
+
+          {/* =========================== Aset 2D (Lottie) =========================== */}
+          <Section
+            id="animasi"
+            title="Aset 2D (Lottie)"
+            description="Animasi karakter memakai lottie-react. Berkas .json di src/assets/lottie/ dibuat oleh scripts/generate-lottie-animasi.mjs; komponennya src/components/game/CharacterLottie.jsx dan bisa dikendalikan lewat prop aksi."
+          >
+            <div className="flex flex-col gap-5">
+              <div className="cyber-grid relative overflow-hidden rounded-card border border-hairline bg-elevated">
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-glow-violet" />
+                <CharacterLottie className="relative py-8" />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  ['Komponen', 'src/components/game/CharacterLottie.jsx'],
+                  ['Aset', 'src/assets/lottie/character-*.json'],
+                  ['Pustaka', 'lottie-react + lottie-web'],
+                  ['Kendali', 'prop aksi: diam | lompat | senang'],
+                ].map(([label, value]) => (
+                  <Card key={label} padding="sm">
+                    <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-chalk-faint">
+                      {label}
+                    </p>
+                    <p className="mt-1 truncate text-sm font-semibold text-chalk-soft">{value}</p>
+                  </Card>
+                ))}
+              </div>
             </div>
           </Section>
 

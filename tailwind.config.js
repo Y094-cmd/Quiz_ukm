@@ -222,6 +222,47 @@ export default {
           '66%': { transform: 'translateX(-3px)' },
           '84%': { transform: 'translateX(2px)' },
         },
+        /* ---- Karakter Studio (KahootCharacter, src/components) ---- */
+        /* idle: napas pelan naik-turun. */
+        'karakter-idle': {
+          '0%, 100%': { transform: 'translateY(0) scale(1, 1)' },
+          '50%': { transform: 'translateY(-6px) scale(1.01, 0.985)' },
+        },
+        /* jump: jongkok → melayang → mendarat (squash & stretch), lalu istirahat. */
+        'karakter-jump': {
+          '0%, 58%, 100%': { transform: 'translateY(0) scale(1, 1)' },
+          '66%': { transform: 'translateY(3px) scale(1.12, 0.86)' },
+          '76%': { transform: 'translateY(-30px) scale(0.94, 1.07)' },
+          '90%': { transform: 'translateY(0) scale(1.08, 0.9)' },
+        },
+        /* bounce: memantul kecil berulang. */
+        'karakter-bounce': {
+          '0%, 100%': { transform: 'translateY(0) scale(1, 1)' },
+          '30%': { transform: 'translateY(-11px) scale(0.97, 1.03)' },
+          '55%': { transform: 'translateY(0) scale(1.06, 0.93)' },
+          '78%': { transform: 'translateY(-4px)' },
+        },
+        /* shake: guncangan horizontal penuh energi. */
+        'karakter-shake': {
+          '0%, 100%': { transform: 'translateX(0) rotate(0deg)' },
+          '20%': { transform: 'translateX(-6px) rotate(-2.5deg)' },
+          '45%': { transform: 'translateX(5px) rotate(2.5deg)' },
+          '70%': { transform: 'translateX(-3px) rotate(-1.5deg)' },
+          '88%': { transform: 'translateX(2px) rotate(1deg)' },
+        },
+        /* wave: dipasang khusus di layer TANGAN (rotasi di pergelangan). */
+        'karakter-wave': {
+          '0%, 100%': { transform: 'rotate(0deg)' },
+          '25%': { transform: 'rotate(-16deg)' },
+          '55%': { transform: 'rotate(14deg)' },
+          '80%': { transform: 'rotate(-8deg)' },
+        },
+        /* gelembung dialog: pop + tetap tergeser 50% saat tampil (mid translate). */
+        'gelembung-muncul': {
+          '0%': { transform: 'translateX(-50%) scale(0.7) translateY(6px)', opacity: '0' },
+          '70%': { transform: 'translateX(-50%) scale(1.04) translateY(0)', opacity: '1' },
+          '100%': { transform: 'translateX(-50%) scale(1) translateY(0)', opacity: '1' },
+        },
       },
       animation: {
         rise: 'rise 0.5s ease-out both',
@@ -233,6 +274,13 @@ export default {
         'spin-slow': 'spin-slow 18s linear infinite',
         pop: 'pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both',
         shake: 'shake 0.42s ease-out both',
+        /* ---- Karakter Studio ---- */
+        'karakter-idle': 'karakter-idle 3.4s ease-in-out infinite',
+        'karakter-jump': 'karakter-jump 1.45s cubic-bezier(0.34, 0.9, 0.32, 1.05) infinite',
+        'karakter-bounce': 'karakter-bounce 1.05s ease-in-out infinite',
+        'karakter-shake': 'karakter-shake 0.55s ease-in-out infinite',
+        'karakter-wave': 'karakter-wave 1.25s ease-in-out infinite',
+        'gelembung-muncul': 'gelembung-muncul 0.35s cubic-bezier(0.2, 1.1, 0.4, 1) both',
       },
     },
   },

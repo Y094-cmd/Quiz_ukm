@@ -1,0 +1,28 @@
+/**
+ * Konfigurasi TypeScript untuk modul .ts/.tsx (Karakter Studio).
+ * Vite mengubah TS via esbuild saat build; berkas ini terutama supaya
+ * editor memeriksa ketat (strict) dan mengenali tipe Vite (glob, png, json).
+ * Pemeriksaan penuh (tsc --noEmit) bisa dijalankan setelah `npm i -D typescript`.
+ */
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowJs": true,
+    "checkJs": false,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}
