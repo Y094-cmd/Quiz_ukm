@@ -3,8 +3,9 @@
  * FILE 3 — Karakter 2D bergaya Kahoot: tumpukan layer PNG + animasi CSS.
  * ============================================================================
  * Tumpukan lapisan (bawah → atas): kaki → badan → tangan → kepala → mata →
- * aksesori. Setiap lapisan = <img> transparan diposisikan ABSOLUT presisi dari
- * gayaLapisan() (bbox isinya dipetakan ke slot). Aksi & animasi:
+ * aksesori. Setiap lapisan = <img> transparan yang dipetakan gayaLapisan()
+ * hingga AREA ISI-nya persis mendarat di slot SLOT_BAGIAN (satuan px kanvas
+ * 408x612), bertumpuk dengan z-index semantik dari URUTAN_LAYER. Aksi & animasi:
  *
  *   idle   → naik turun pelan seluruh sosok
  *   jump   → jongkok, melayang, mendarat (squash & stretch)
@@ -30,6 +31,7 @@ import {
   TANGAN_BERKAS,
   gayaLapisan,
   opsiBagianFor,
+  slotPersen,
   urlBagian,
 } from '../utils/characterRegistry'
 import { cn } from '../lib/cn.js'
@@ -54,7 +56,7 @@ interface PropKahootCharacter {
   /** id varian kepala/baju — lihat KEPALA_OPSI / BAJU_OPSI di registry. */
   kepalaId?: string
   badanId?: string
-  /** Tampilkan kotak slot tiap lapisan (tuning manual di SLOT_BAGIAN). */
+  /** Tampilkan kotak bbox tiap lapisan (data dari peta-karakter.json). */
   debug?: boolean
 }
 
@@ -73,20 +75,18 @@ export default function KahootCharacter({ state, kepalaId, badanId, debug = fals
     typeof state?.accessory === 'string' ? (AKSESORI_BERKAS[state.accessory] ?? null) : null
 
   /**
-   * Susun daftar lapisan aktif. Pemetaan url/gaya bisa gagal (aset hilang,
-   * bbox tak terdaftar) — yakni gayaLapisan/urlBagian kembalikan null dan
-   * lapisan ditiadakan, tanpa mematahkan halaman.
+   * Susun daftar lapisan aktif. Setiap isi PNG dipetakan gayaLapisan() ke
+   * slot-nya; pemetaan bisa gagal (aset hilang, bbox tak terdaftar) — lapisan
+   * ditiadakan tanpa mematahkan halaman.
    */
-  const daftarLayer = [
-    { kunci: 'kaki', berkas: KAKI_BERKAS, slot: SLOT_BAGIAN.kaki },
-    { kunci: 'badan', berkas: badan.berkas, slot: SLOT_BAGIAN.badan },
-    { kunci: 'tangan', berkas: TANGAN_BERKAS, slot: SLOT_BAGIAN.tangan },
-    { kunci: 'kepala', berkas: kepala.berkas, slot: SLOT_BAGIAN.kepala },
-    ...(mataBerkas ? [{ kunci: 'mata', berkas: mataBerkas, slot: SLOT_BAGIAN.mata }] : []),
-    ...(aksesoriBerkas
-      ? [{ kunci: 'aksesori', berkas: aksesoriBerkas as string, slot: SLOT_BAGIAN.aksesori }]
-      : []),
-  ]
+  const daftarLayer = ([
+    { kunci: 'kaki' as const, berkas: KAKI_BERKAS },
+    { kunci: 'badan' as const, berkas: badan.berkas },
+    { kunci: 'tangan' as const, berkas: TANGAN_BERKAS },
+    { kunci: 'kepala' as const, berkas: kepala.berkas },
+    ...(mataBerkas ? [{ kunci: 'mata' as const, berkas: mataBerkas }] : []),
+    ...(aksesoriBerkas ? [{ kunci: 'aksesori' as const, berkas: aksesoriBerkas as string }] : []),
+  ]).map((item) => ({ ...item, slot: SLOT_BAGIAN[item.kunci] }))
 
   return (
     <div className="relative mx-auto w-full max-w-[240px]">
@@ -96,19 +96,24 @@ export default function KahootCharacter({ state, kepalaId, badanId, debug = fals
         className="absolute bottom-[4%] left-1/2 h-[4%] w-[46%] -translate-x-1/2 rounded-[100%] bg-slate-950/70 blur-[6px]"
       />
 
-      {/* Bungkus animasi aksi: transformasi diterapkan ke seluruh sosok. */}
-      <div className={cn('relative aspect-[9/11] w-full', KELAS_AKSI[aksi])}>
+      {/* Bungkus animasi aksi: transformasi diterapkan ke seluruh sosok.
+          Rasio panggung mengikuti kanvas aset (408/612) agar tumpukan 1:1. */}
+      <div
+        className={cn('relative w-full', KELAS_AKSI[aksi])}
+        style={{ aspectRatio: RASIO_PANGGUNG }}
+      >
         {daftarLayer.map(({ kunci, berkas, slot }) => {
           const url = urlBagian(berkas)
-          const gaya = gayaLapisan(slot, berkas)
+          const gaya = gayaLapisan(slot, kunci, berkas)
           if (!url || !gaya) return null /* lapisan yang gagal dilewati dengan aman */
 
           const gayaTambahan: CSSProperties = {}
           let kelasTambahan = ''
 
           if (kunci === 'tangan' && aksi === 'wave') {
-            /* Origin rotasi di pergelangan (bagian bawah gambar tangan). */
-            gayaTambahan.transformOrigin = '50% 88%'
+            /* Origin rotasi = pergelangan: centroid isi tangan ~x52.6%, dasar
+               isi ~y94.8% pada IMG (persen img kebal terhadap skala slot). */
+            gayaTambahan.transformOrigin = '52.6% 94.8%'
             kelasTambahan = 'animate-karakter-wave'
           }
 
@@ -125,18 +130,13 @@ export default function KahootCharacter({ state, kepalaId, badanId, debug = fals
           )
         })}
 
-        {/* Overlay debug: kotak putus-putus slot + label — mempermudah tuning. */}
+        {/* Overlay debug: kotak putus-putus slot tiap lapisan + label. */}
         {debug
-          ? daftarLayer.map(({ kunci, slot }) => (
+          ? daftarLayer.map(({ kunci }) => (
               <span
                 key={`debug-${kunci}`}
-                className="absolute z-[99] -translate-y-1/2 border border-dashed border-emerald-400/80"
-                style={{
-                  left: `${slot.left}%`,
-                  top: `${slot.top}%`,
-                  width: `${slot.width}%`,
-                  height: `${slot.width / RASIO_PANGGUNG}%`,
-                }}
+                className="absolute border border-dashed border-emerald-400/80"
+                style={slotPersen(kunci)}
               >
                 <span className="absolute -top-4 left-0 bg-emerald-500/85 px-1 font-mono text-[9px] font-bold text-slate-950">
                   {kunci}

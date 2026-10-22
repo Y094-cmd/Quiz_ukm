@@ -17,28 +17,42 @@ const PETA_JSON = JSON.parse(
   readFileSync(path.join(process.cwd(), 'src', 'assets', 'peta-karakter.json'), 'utf8'),
 )
 
-const R = 9 / 11 // RASIO_PANGGUNG (lebar:tinggi = 9:11)
+/* Kanvas aset semua potongan (dipindai unggul: pakai entri pertama yang ada). */
+const contoh = PETA_JSON['KEPALA 1.png'] ?? { w: 408, h: 612 }
+const R = contoh.w / contoh.h // RASIO_PANGGUNG mengikuti kanvas aset
 
+/* Slot px-kanvas + z-index — klon SLOT_BAGIAN & URUTAN_LAYER dari registry. */
 const SLOT = {
-  kepala: { left: 27, top: 2, width: 46, zIndex: 40 },
-  mata: { left: 40, top: 20, width: 20, zIndex: 45 },
-  badan: { left: 35, top: 38, width: 30, zIndex: 20 },
-  tangan: { left: 33, top: 40, width: 34, zIndex: 30 },
-  kaki: { left: 37, top: 70, width: 26, zIndex: 10 },
-  aksesori: { left: 44.5, top: 40, width: 11, zIndex: 50 },
+  kepala: { x: 99, y: 14, width: 210, z: 40 },
+  mata: { x: 149, y: 128, width: 110, z: 45 },
+  badan: { x: 119, y: 240, width: 170, z: 20 },
+  tangan: { x: 129, y: 300, width: 150, z: 30 },
+  kaki: { x: 139, y: 450, width: 130, z: 10 },
+  aksesori: { x: 206, y: 272, width: 64, z: 50 },
 }
 
-/** Klon perhitungan gayaLapisan() dari characterRegistry.ts. */
+/** Klon gayaLapisan(): geser-menskalakan hingga isi PNG pas ke slot. */
 function gaya(slot, berkas) {
   const entri = PETA_JSON[berkas]
   if (!entri) throw new Error(`peta hilang: ${berkas}`)
   const skala = slot.width / entri.bbox.w
   return {
-    left: `${(slot.left - entri.bbox.x * skala).toFixed(2)}%`,
-    top: `${(slot.top - entri.bbox.y * skala * R).toFixed(2)}%`,
-    width: `${(entri.w * skala).toFixed(2)}%`,
-    height: `${(entri.h * skala * R).toFixed(2)}%`,
-    zIndex: slot.zIndex,
+    left: `${(((slot.x - entri.bbox.x * skala) / contoh.w) * 100).toFixed(2)}%`,
+    top: `${(((slot.y - entri.bbox.y * skala) / contoh.h) * 100).toFixed(2)}%`,
+    width: `${(((entri.w * skala) / contoh.w) * 100).toFixed(2)}%`,
+    height: `${(((entri.h * skala) / contoh.h) * 100).toFixed(2)}%`,
+    zIndex: slot.z,
+  }
+}
+
+/** Kotak debug slot (dalam persen panggung). */
+function kotak(kunci) {
+  const slot = SLOT[kunci]
+  return {
+    left: `${((slot.x / contoh.w) * 100).toFixed(2)}%`,
+    top: `${((slot.y / contoh.h) * 100).toFixed(2)}%`,
+    width: `${((slot.width / contoh.w) * 100).toFixed(2)}%`,
+    height: `${((slot.width / contoh.h) * 100).toFixed(2)}%`,
   }
 }
 
@@ -51,12 +65,12 @@ function kartu(judul, lapisan) {
         }pointer-events:none;">`,
     )
     .join('\n      ')
-  const tanda = Object.keys(SLOT)
+  const tanda = lapisan
     .map(
-      (kunci) =>
-        `<span style="position:absolute;left:${SLOT[kunci].left}%;top:${SLOT[kunci].top}%;width:${SLOT[kunci].width}%;height:${
-          (SLOT[kunci].width / R).toFixed(1)
-        }%;z-index:99;transform:translateY(-50%);outline:1px dashed rgba(52,211,153,.7);">
+      ([kunci]) =>
+        `<span style="position:absolute;left:${kotak(kunci).left};top:${kotak(kunci).top};width:${kotak(kunci).width};height:${
+          kotak(kunci).height
+        };z-index:99;outline:1px dashed rgba(52,211,153,.7);">
         </span>`,
     )
     .join('\n      ')
@@ -80,7 +94,7 @@ const html = `<!doctype html>
 <style>
   body { background:#0f172a; color:#e2e8f0; font-family:system-ui,Segoe UI,sans-serif; display:flex; gap:32px; padding:32px; flex-wrap:wrap; }
   h2 { font-size:14px; margin:0 0 10px; }
-  .panggung { position:relative; width:240px; aspect-ratio:9/11; background:
+  .panggung { position:relative; width:240px; aspect-ratio:408/612; background:
     radial-gradient(60% 40% at 50% 0%, rgba(139,92,246,.25), transparent 70%),
     repeating-linear-gradient(0deg, rgba(148,163,184,.08) 0 1px, transparent 1px 22px),
     repeating-linear-gradient(90deg, rgba(148,163,184,.08) 0 1px, transparent 1px 22px),

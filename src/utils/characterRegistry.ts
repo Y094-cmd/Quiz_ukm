@@ -11,11 +11,14 @@
  *   2. petaKarakter — peta bounding-box yang dihasilkan
  *      scripts/generate-peta-karakter.mjs (posisi + ukuran isi kaca tiap PNG).
  *
- * Karena setiap potongan digambar di posisi acak di dalam kanvasnya, komponen
- * tidak menempelkan PNG mentah; ia menggeser gambar (offset negatif) sehingga
- * AREA ISI-nya persis masuk ke slot di SLOT_BAGIAN. Berganti berkas (misal
- * ekspresi mata happy → sad) otomatis ter-rekalkulasi dari bbox masing-masing,
- * tanpa perlu menyentuh kode komponen.
+ * Kebijakan penyusunan: PNG-png ini adalah SHEET VARIAN — tiap potongan
+ * digambar di titik berbeda di kanvas bersamanya, jadi tumpukan mentah 1:1
+ * tidak membentuk sosok. Kompisisi dibentuk oleh SLOT_BAGIAN: kotak target
+ * (satuan px kanvas 408x612) tempat AREA ISI tiap potongan harus mendarat;
+ * gayaLapisan() menggeser-menskalakan gambar supaya bbox isinya persis masuk
+ * slot. Angka slot di-tuning lewat tombol debug bbox (kotak putus-putus di
+ * panggung). Berganti berkas (misal mata happy → sad) otomatis terpaskan ke
+ * slot yang sama dari bbox masing-masing.
  * ============================================================================
  */
 import type { CSSProperties } from 'react'
@@ -56,52 +59,86 @@ const KANVAS = {
 }
 
 /* ---------------------------------------------------------------------------
- * GEOMETRI PANGGUNG
+ * GEOMETRI PANGGUNG — slot ber-satuan px kanvas
  *
- * Container karakter memakai aspek 9:11 (lebar:tinggi). `top`/`height` punya
- * satuan persen TINGGI, sedangkan `left`/`width` persen LEBAR — maka konversi
- * px → persen tinggi butuh faktor RASIO (W/H = 9/11).
- *
- * SLOT_BAGIAN adalah posisi-slot INANG (tempat area isi PNG harus berada).
- * Nilainya bisa di-tuning tanpa menyentuh komponen.
+ * Rasio panggung mengikuti kanvas aset (408/612). Karena panggung dan kanvas
+ * kini MEMBAGI rasio yang sama, seluruh konversi px→persen konsisten: satu
+ * sumbu berbagi satu faktor (x/408*100 untuk lebar, y/612*100 untuk tinggi).
+ * Semua slot memakai SATUAN PXL KANVAS, bukan persen campuran (sumber bug
+ * versi pertama).
  * --------------------------------------------------------------------------- */
-export const RASIO_PANGGUNG = 9 / 11
+export const RASIO_PANGGUNG = KANVAS.w / KANVAS.h
 
 export type KunciBagian = 'kepala' | 'mata' | 'badan' | 'tangan' | 'kaki' | 'aksesori'
 
+/** Kotak target (px kanvas) tempat AREA ISI potongan harus mendarat. */
 export interface SlotBagian {
-  left: number
-  top: number
+  x: number
+  y: number
   width: number
-  zIndex: number
 }
 
+/** Z-index semantik tiap lapisan: kaki paling bawah → aksesori paling atas. */
+export const URUTAN_LAYER: Record<KunciBagian, number> = {
+  kaki: 10,
+  badan: 20,
+  tangan: 30,
+  kepala: 40,
+  mata: 45,
+  aksesori: 50,
+}
+
+/*
+ * Nilai tuning komposisi doll (dipuji lewat toolbar debug bbox):
+ *   kepala   kepala besar khas Kahoot di atas tengah
+ *   mata     strip mata tepat di garis mata wajah kepala
+ *   badan    torso di tengah, ada jarak leher dari kepala
+ *   tangan   sepasang tangan mengapit torso
+ *   kaki     telapak di bawah torso
+ *   aksesori aksesori kecil di dada/lencana
+ */
 export const SLOT_BAGIAN: Record<KunciBagian, SlotBagian> = {
-  /* Kepala besar khas Kahoot; mata berada pada garis mata wajah kepala. */
-  kepala: { left: 27, top: 2, width: 46, zIndex: 40 },
-  mata: { left: 40, top: 20, width: 20, zIndex: 45 },
-  badan: { left: 35, top: 38, width: 30, zIndex: 20 },
-  tangan: { left: 33, top: 40, width: 34, zIndex: 30 },
-  kaki: { left: 37, top: 70, width: 26, zIndex: 10 },
-  aksesori: { left: 44.5, top: 40, width: 11, zIndex: 50 },
+  kepala: { x: 99, y: 14, width: 210 },
+  mata: { x: 149, y: 128, width: 110 },
+  badan: { x: 119, y: 240, width: 170 },
+  tangan: { x: 129, y: 300, width: 150 },
+  kaki: { x: 139, y: 450, width: 130 },
+  aksesori: { x: 206, y: 272, width: 64 },
 }
 
-/** Hitung style CSS agar isi PNG menempati slot inangnya persis. */
-export function gayaLapisan(slot: SlotBagian, berkas: string): CSSProperties | null {
+/** Hitung style CSS: geser-menskalakan gambar hingga isi PNG pas ke slot. */
+export function gayaLapisan(slot: SlotBagian, kunci: KunciBagian, berkas: string): CSSProperties | null {
   const entri = PETA[berkas]
   if (!entri || entri.gagal) {
     console.warn(`[characterRegistry] Peta bbox hilang untuk ${berkas}; layer dilewati.`)
     return null
   }
-  /* skala: berapa persen-lebar panggung untuk setiap 1px aset. */
+  /* skala = berapa px kanvas untuk setiap 1px isi gambar. */
   const skala = slot.width / entri.bbox.w
   return {
     position: 'absolute',
-    zIndex: slot.zIndex,
-    left: `${slot.left - entri.bbox.x * skala}%`,
-    top: `${slot.top - entri.bbox.y * skala * RASIO_PANGGUNG}%`,
-    width: `${entri.w * skala}%`,
-    height: `${entri.h * skala * RASIO_PANGGUNG}%`,
+    zIndex: URUTAN_LAYER[kunci],
+    left: `${((slot.x - entri.bbox.x * skala) / KANVAS.w) * 100}%`,
+    top: `${((slot.y - entri.bbox.y * skala) / KANVAS.h) * 100}%`,
+    width: `${((entri.w * skala) / KANVAS.w) * 100}%`,
+    height: `${((entri.h * skala) / KANVAS.h) * 100}%`,
+    /* Preflight Tailwind memasang img{max-width:100%} yang meng-clamp lebar
+       berbasis persen — harus nol-kan supaya layer bisa melebihi inangnya. */
+    maxWidth: 'none',
+    maxHeight: 'none',
+  }
+}
+
+/** Kotak debug: slot dikonversi ke persen panggung (kotak putus-putus). */
+export function slotPersen(kunci: KunciBagian): CSSProperties {
+  const slot = SLOT_BAGIAN[kunci]
+  return {
+    position: 'absolute',
+    zIndex: 99,
+    left: `${(slot.x / KANVAS.w) * 100}%`,
+    top: `${(slot.y / KANVAS.h) * 100}%`,
+    width: `${(slot.width / KANVAS.w) * 100}%`,
+    height: `${(slot.width / KANVAS.h) * 100}%`,
   }
 }
 
