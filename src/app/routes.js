@@ -134,6 +134,9 @@ export const ROUTES = [
     group: 'aplikasi',
     layout: 'dev',
     element: CharacterStudio,
+    /* Halaman demo murni (tanpa data pengguna) — sengaja dibuka tanpa login
+     * supaya pratinjau dapat diakses langsung dari tautan produksi. */
+    publik: true,
   },
 
   /* ------------------------------ Permainan ------------------------------ */
