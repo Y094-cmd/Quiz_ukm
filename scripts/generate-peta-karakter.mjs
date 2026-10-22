@@ -453,6 +453,10 @@ const Y_BADAN = modulBadan.y
 const SUSUNAN_HEBUL = { kepala: {}, mata: {}, aksesori: {} }
 void 0
 
+/* Piksel tiap potongan disimpan — dipakai pengukuran centroid mata saat
+ * penataan (lihat bagian 3). */
+const PIKSEL_POTONGAN = {}
+
 const DAFTAR_SHEET = [
   { nama: 'KEPALA.png', prefiks: 'kepala', gap: 10 },
   { nama: 'MATA.png', prefiks: 'mata', gap: 26 }, /* pasangan mata berjarak 25px, baris ekspresi berjarak 27px */
@@ -512,10 +516,12 @@ for (const { nama, prefiks, gap } of DAFTAR_SHEET) {
   console.log(`\n== ${nama} → ${klaster.length} potongan ==`)
   klaster.forEach((kotak, indeks) => {
     const namaPotongan = `${prefiks}-${indeks + 1}.png`
+    const pikselPotongan = panenRGBA(sheet.piksel, sheet.w, sheet.h, kotak)
     writeFileSync(
       path.join(TUJUAN, namaPotongan),
-      tulisPNGRGBA(kotak.w, kotak.h, panenRGBA(sheet.piksel, sheet.w, sheet.h, kotak)),
+      tulisPNGRGBA(kotak.w, kotak.h, pikselPotongan),
     )
+    PIKSEL_POTONGAN[namaPotongan] = pikselPotongan
     peta[namaPotongan] = {
       w: kotak.w,
       h: kotak.h,
@@ -541,16 +547,93 @@ for (const [namaKepala, kotak] of Object.entries(SUSUNAN_HEBUL.kepala)) {
   }
 }
 
-/* Mata mengikuti kepala dasar (varian pertama) sebagai wajah rujukan:
- * lebar ≈ 58% kepala, di tengah, menutup garis mata asli buatan seniman. */
+/* ---- Penjodohan mata presisi (centroid tinta) ----
+ * Centroid massa tinta gelap kiri/kanan mewakili pusat tiap mata. Slot mata
+ * dihitung agar pasangan mata ekspresi menimpa persis pasangan mata asli di
+ * wajah: skala = jarak antar-pusat mata asli ÷ jarak antar-pusat gambar
+ * mata; posisinya = titik tengah massa mata asli. Ganti aset pun otomatis
+ * pas, tanpa pin mengetak constanta buta-buta. */
+function duaPusatTinta(piksel, w, h, mulaiBaris = 0) {
+  const akhirBaris = Math.round(h * 0.45)
+  const sisi = { kiri: { n: 0, x: 0, y: 0 }, kanan: { n: 0, x: 0, y: 0 } }
+  for (let y = mulaiBaris; y < akhirBaris; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const i = (y * w + x) * 4
+      if (piksel[i + 3] <= AKAMBANG_ALPHA) continue
+      if (0.3 * piksel[i] + 0.59 * piksel[i + 1] + 0.11 * piksel[i + 2] > 85) continue
+      const S = x < w / 2 ? sisi.kiri : sisi.kanan
+      S.n += 1
+      S.x += x
+      S.y += y
+    }
+  }
+  if (sisi.kiri.n === 0 || sisi.kanan.n === 0) return null
+  const pusat = (s) => ({ x: s.x / s.n, y: s.y / s.n })
+  return { kiri: pusat(sisi.kiri), kanan: pusat(sisi.kanan) }
+}
+
 const KEPALA_DASAR = SUSUNAN_HEBUL.kepala['kepala-1.png']
-if (KEPALA_DASAR) {
+const INFO_KEPALA_1 = peta['kepala-1.png']
+if (KEPALA_DASAR && INFO_KEPALA_1) {
+  /* Lompati outline mahkota (8 baris teratas) agar tidak menimbang centroid. */
+  const mataAsli = duaPusatTinta(
+    PIKSEL_POTONGAN['kepala-1.png'],
+    INFO_KEPALA_1.w,
+    INFO_KEPALA_1.h,
+    8,
+  )
   const lebarMata = Math.round(KEPALA_DASAR.width * 0.58)
-  for (const namaMata of Object.keys(SUSUNAN_HEBUL.mata)) {
-    SUSUNAN_HEBUL.mata[namaMata] = {
-      x: Math.round(pusatBadanX - lebarMata / 2),
-      y: Math.round(KEPALA_DASAR.y + KEPALA_DASAR.width * PORSI_MATA),
-      width: lebarMata,
+  const slotJatuh = () => ({
+    x: Math.round(pusatBadanX - lebarMata / 2),
+    y: Math.round(KEPALA_DASAR.y + KEPALA_DASAR.width * PORSI_MATA),
+    width: lebarMata,
+  })
+  if (!mataAsli) {
+    for (const namaMata of Object.keys(SUSUNAN_HEBUL.mata)) {
+      SUSUNAN_HEBUL.mata[namaMata] = slotJatuh()
+    }
+    console.log('centroid mata asli gagal — slot mata memakai rumus PORSI')
+  } else {
+    const skalaKepala = KEPALA_DASAR.width / INFO_KEPALA_1.w
+    const natKiri = {
+      x: KEPALA_DASAR.x + mataAsli.kiri.x * skalaKepala,
+      y: KEPALA_DASAR.y + mataAsli.kiri.y * skalaKepala,
+    }
+    const natKanan = {
+      x: KEPALA_DASAR.x + mataAsli.kanan.x * skalaKepala,
+      y: KEPALA_DASAR.y + mataAsli.kanan.y * skalaKepala,
+    }
+    const jarakNat = Math.hypot(natKanan.x - natKiri.x, natKanan.y - natKiri.y)
+    const tengahNat = { x: (natKiri.x + natKanan.x) / 2, y: (natKiri.y + natKanan.y) / 2 }
+    console.log(
+      `mata asli: kiri (${natKiri.x.toFixed(0)},${natKiri.y.toFixed(0)}) kanan (${natKanan.x.toFixed(0)},${natKanan.y.toFixed(0)}) jarak ${jarakNat.toFixed(1)}`,
+    )
+    for (const namaMata of Object.keys(SUSUNAN_HEBUL.mata)) {
+      const info = peta[namaMata]
+      const pusatMata = duaPusatTinta(PIKSEL_POTONGAN[namaMata], info.w, info.h)
+      if (!pusatMata || jarakNat === 0) {
+        SUSUNAN_HEBUL.mata[namaMata] = slotJatuh()
+        console.log(`${namaMata}: centroid gagal → slot PORSI`)
+        continue
+      }
+      const jarakMata = Math.hypot(
+        pusatMata.kanan.x - pusatMata.kiri.x,
+        pusatMata.kanan.y - pusatMata.kiri.y,
+      )
+      /* Klem 0,5..1,25 mencegah skala meledak bila pengukuran nyeleneh. */
+      const skalaMata = Math.min(1.25, Math.max(0.5, jarakNat / jarakMata))
+      const tengahMata = {
+        x: (pusatMata.kiri.x + pusatMata.kanan.x) / 2,
+        y: (pusatMata.kiri.y + pusatMata.kanan.y) / 2,
+      }
+      SUSUNAN_HEBUL.mata[namaMata] = {
+        x: Math.round(tengahNat.x - skalaMata * tengahMata.x),
+        y: Math.round(tengahNat.y - skalaMata * tengahMata.y),
+        width: Math.round(info.w * skalaMata),
+      }
+      console.log(
+        `${namaMata}: skala ${skalaMata.toFixed(2)} → slot ${JSON.stringify(SUSUNAN_HEBUL.mata[namaMata])}`,
+      )
     }
   }
 }
