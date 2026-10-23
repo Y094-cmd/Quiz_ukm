@@ -11,7 +11,7 @@ import ReactionLayer from '../../components/game/ReactionLayer.jsx'
 import toast from '../../components/ui/toast.js'
 import { CHARACTERS, findCharacter } from '../../data/karakterPeserta.js'
 import { getSession, updatePlayerCharacter } from '../../data/api/game.js'
-import { bacaSesiPeserta, hapusSesiPeserta, simpanSesiPeserta } from '../../lib/pesertaSesi.js'
+import { bacaAksesoriPeserta, bacaSesiPeserta, hapusSesiPeserta, simpanAksesoriPeserta, simpanSesiPeserta } from '../../lib/pesertaSesi.js'
 import useGameChannel from '../../lib/useGameChannel.js'
 import useReaksi from '../../lib/useReaksi.js'
 
@@ -31,6 +31,8 @@ export default function WaitingPage({ navigate }) {
   const [sesi] = useState(() => bacaSesiPeserta())
   const [status, setStatus] = useState('lobby')
   const [characterId, setCharacterId] = useState(sesi?.characterId || null)
+  /* Aksesori terpisah dari karakter; bawaan kosong (polos). */
+  const [aksesId, setAksesId] = useState(() => bacaAksesoriPeserta())
   const { daftar: reaksi, tambah: tambahReaksi } = useReaksi()
 
   /*
@@ -156,6 +158,12 @@ export default function WaitingPage({ navigate }) {
     pindah('join')
   }
 
+  /* Pilihan aksesori hanya kosmetik lokal — tidak menyentuh kontrak server. */
+  const gantiAksesori = (id) => {
+    setAksesId(id)
+    simpanAksesoriPeserta(id)
+  }
+
   if (!sesi) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas">
@@ -193,7 +201,7 @@ export default function WaitingPage({ navigate }) {
             </span>
           ) : (
             <div className="animate-float">
-              <CharacterAvatar character={character} size="lg" />
+              <CharacterAvatar character={character} size="lg" aksesId={aksesId} />
             </div>
           )}
 
@@ -230,6 +238,8 @@ export default function WaitingPage({ navigate }) {
             <CharacterPicker
               value={characterId}
               onChange={gantiKarakter}
+              aksesId={aksesId}
+              onAksesChange={gantiAksesori}
               takenIds={[]}
             />
           </div>

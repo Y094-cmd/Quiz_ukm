@@ -21,6 +21,7 @@ import {
 } from '../utils/characterRegistry'
 import { GLM_SIAP, kirimPerintahKarakter } from '../services/glmService'
 import KahootCharacter from './KahootCharacter'
+import SpineKarakter from './SpineKarakter'
 import {
   BoltIcon,
   DiceIcon,
@@ -84,6 +85,8 @@ export default function CharacterStudio() {
   const [kepalaId, setKepalaId] = useState<string>(KEPALA_OPSI[0].id)
   const [badanId, setBadanId] = useState<string>(BADAN_OPSI[0].id)
   const [debug, setDebug] = useState(false)
+  /* Renderer panggung: lapisan PNG klasik atau rig Spine 2D (tulang). */
+  const [modeSpine, setModeSpine] = useState(false)
 
   /** Kirim prompt ke GLM/simulasi; state hanya berubah bila jawaban sah. */
   const jalankan = async (teks = prompt) => {
@@ -120,7 +123,7 @@ export default function CharacterStudio() {
           <div className="flex flex-col gap-1">
             <h1 className="font-display text-2xl font-bold tracking-tight">Karakter Studio</h1>
             <p className="text-sm text-chalk-mute">
-              Mascot 2D berlapis PNG — dikendalikan bahasa natural via JSON dari LLM.
+              Mascot 2D — lapisan PNG beranimasi atau rig Spine (toggle di panggung).
             </p>
           </div>
           <span
@@ -154,7 +157,11 @@ export default function CharacterStudio() {
             ) : null}
 
             <div className="relative grid place-items-center px-gutter pb-8 pt-24">
-              <KahootCharacter state={state} kepalaId={kepalaId} badanId={badanId} debug={debug} />
+              {modeSpine ? (
+                <SpineKarakter state={state} kepalaId={kepalaId} badanId={badanId} debug={debug} />
+              ) : (
+                <KahootCharacter state={state} kepalaId={kepalaId} badanId={badanId} debug={debug} />
+              )}
             </div>
 
             <figcaption className="relative flex flex-wrap items-center gap-2 border-t border-hairline px-gutter py-4">
@@ -169,9 +176,21 @@ export default function CharacterStudio() {
               </span>
               <button
                 type="button"
-                onClick={() => setDebug((nilai) => !nilai)}
+                onClick={() => setModeSpine((nilai) => !nilai)}
                 className={cn(
                   'ml-auto rounded-pill border px-3 py-1 font-mono text-[11px] font-bold transition-colors',
+                  modeSpine
+                    ? 'border-accent-violet/50 bg-accent-violet/15 text-accent-violet'
+                    : 'border-hairline text-chalk-faint hover:text-chalk',
+                )}
+              >
+                mode spine
+              </button>
+              <button
+                type="button"
+                onClick={() => setDebug((nilai) => !nilai)}
+                className={cn(
+                  'rounded-pill border px-3 py-1 font-mono text-[11px] font-bold transition-colors',
                   debug
                     ? 'border-success/40 bg-success/15 text-success'
                     : 'border-hairline text-chalk-faint hover:text-chalk',

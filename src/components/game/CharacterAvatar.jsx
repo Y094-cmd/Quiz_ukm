@@ -233,9 +233,15 @@ export default function CharacterAvatar({
   showName = false,
   selected = false,
   className = '',
+  /**
+   * Menimpa kelengkapan bawaan karakter (menu aksesori terpisah):
+   * undefined = pakai character.akses (perilaku lama), null/'' = polos
+   * ('jsata'), string lain = id kelengkapan itu.
+   */
+  aksesId,
 }) {
   const bentuk = character?.bentuk || 'bulat'
-  const akses = character?.akses || 'jsata'
+  const akses = aksesId !== undefined ? aksesId || 'jsata' : character?.akses || 'jsata'
   const color = character?.color || '#38BDF8'
   const idGradasi = `gradasi-awatar-${character?.id || 'bawaan'}`
   const wajahY = WAJAH_Y[bentuk] || 72

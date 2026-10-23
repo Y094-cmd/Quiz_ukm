@@ -1,0 +1,96 @@
+skeleton.png
+size: 512,512
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+badan-1
+  rotate: false
+  xy: 2, 2
+  size: 174, 206
+  orig: 174, 206
+  offset: 0, 0
+  index: -1
+kepala-1
+  rotate: false
+  xy: 178, 2
+  size: 114, 93
+  orig: 114, 93
+  offset: 0, 0
+  index: -1
+kepala-2
+  rotate: false
+  xy: 294, 2
+  size: 113, 93
+  orig: 113, 93
+  offset: 0, 0
+  index: -1
+kepala-3
+  rotate: false
+  xy: 2, 210
+  size: 113, 93
+  orig: 113, 93
+  offset: 0, 0
+  index: -1
+badan-2
+  rotate: false
+  xy: 117, 210
+  size: 127, 64
+  orig: 127, 64
+  offset: 0, 0
+  index: -1
+aksesoris-1
+  rotate: false
+  xy: 246, 210
+  size: 137, 59
+  orig: 137, 59
+  offset: 0, 0
+  index: -1
+aksesoris-5
+  rotate: false
+  xy: 385, 210
+  size: 85, 56
+  orig: 85, 56
+  offset: 0, 0
+  index: -1
+aksesoris-2
+  rotate: false
+  xy: 2, 305
+  size: 39, 45
+  orig: 39, 45
+  offset: 0, 0
+  index: -1
+mata-3
+  rotate: false
+  xy: 43, 305
+  size: 99, 39
+  orig: 99, 39
+  offset: 0, 0
+  index: -1
+mata-2
+  rotate: false
+  xy: 144, 305
+  size: 99, 34
+  orig: 99, 34
+  offset: 0, 0
+  index: -1
+aksesoris-3
+  rotate: false
+  xy: 245, 305
+  size: 61, 31
+  orig: 61, 31
+  offset: 0, 0
+  index: -1
+mata-1
+  rotate: false
+  xy: 308, 305
+  size: 97, 29
+  orig: 97, 29
+  offset: 0, 0
+  index: -1
+aksesoris-4
+  rotate: false
+  xy: 407, 305
+  size: 98, 25
+  orig: 98, 25
+  offset: 0, 0
+  index: -1

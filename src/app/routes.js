@@ -22,6 +22,8 @@ import PodiumPage from '../features/game/PodiumPage.jsx'
 /** Halaman internal dimuat malas agar tidak membebani bundel awal. */
 const DesignSystemPage = lazy(() => import('../features/system/DesignSystemPage.jsx'))
 const NotFoundPage = lazy(() => import('../features/system/NotFoundPage.jsx'))
+/* Pratinjau Rive ikut malas — paket @rive-app/react-canvas cukup besar. */
+const RivePreviewPage = lazy(() => import('../features/rive/RivePreviewPage.jsx'))
 
 /**
  * Daftar route terpusat CodeLabz Quiz.
@@ -223,6 +225,17 @@ export const ROUTES = [
     group: 'internal',
     layout: 'dev',
     element: DesignSystemPage,
+  },
+  {
+    /* Halaman uji integrasi @rive-app/react-canvas (berkas .riv).
+     * Tersembunyi dari navigasi; dibuka langsung lewat #/rive. */
+    id: 'rive',
+    path: 'rive',
+    label: 'Rive Karakter',
+    group: 'internal',
+    layout: 'dev',
+    element: RivePreviewPage,
+    hidden: true,
   },
 ]
 

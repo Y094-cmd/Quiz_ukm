@@ -13,6 +13,7 @@ dist-ssr/
 .claude/
 .workbuddy-ai/
 .qoder/
+.opencode/
 memoriweb/
 .vercel
 .vscode/*
@@ -34,6 +35,7 @@ pnpm-debug.log*
 # Berkas sementara
 *.tmp
 *.bak
+__pycache__/
 vite.config.js.timestamp-*
 preview-karakter.html
 

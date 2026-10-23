@@ -66,4 +66,27 @@ export function pickRandomCharacter(exclude = []) {
   return pool[Math.floor(Math.random() * pool.length)]
 }
 
+/**
+ * ============================================================================
+ * MENU AKSESORI TERPISAH — kelengkapan TIDAK lagi menyatu di karakter.
+ * ============================================================================
+ * Peserta memilih karakter (tanpa kelengkapan apa pun) lalu menentukan
+ * aksesornya lewat menu kedua. `id: null` = kosong — bawaan awal sesuai
+ * permintaan: karakter tampil polos dulu, aksesori dipilih belakangan.
+ * Id-nya sama dengan akses yang bisa digambar CharacterAvatar (SVG kode).
+ */
+export const AKSESORI = [
+  { id: null, label: 'Tanpa aksesori' },
+  { id: 'antena', label: 'Antena' },
+  { id: 'mahkota', label: 'Mahkota' },
+  { id: 'topi', label: 'Topi' },
+  { id: 'kacamata', label: 'Kacamata' },
+  { id: 'bintang', label: 'Bintang' },
+]
+
+/** Ambil opsi aksesori berdasarkan id (fallback: kosong). */
+export function findAksesori(id) {
+  return AKSESORI.find((item) => item.id === id) || AKSESORI[0]
+}
+
 export default CHARACTERS

@@ -1,0 +1,675 @@
+{
+  "skeleton": {
+    "hash": "4850fabe3ab6c7cef991",
+    "spine": "4.2.0",
+    "x": -204,
+    "y": 0,
+    "width": 409,
+    "height": 610,
+    "images": "./images/"
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "hip",
+      "parent": "root",
+      "x": 0,
+      "y": 0,
+      "length": 30
+    },
+    {
+      "name": "torso",
+      "parent": "hip",
+      "x": 98.5,
+      "y": 232,
+      "length": 147
+    },
+    {
+      "name": "head",
+      "parent": "torso",
+      "x": 0.5,
+      "y": 146.96,
+      "length": 45
+    },
+    {
+      "name": "tangan",
+      "parent": "torso",
+      "x": -68,
+      "y": -41.84,
+      "length": 79.8
+    }
+  ],
+  "slots": [
+    {
+      "name": "sepatu",
+      "bone": "hip",
+      "attachment": "badan-2"
+    },
+    {
+      "name": "badan",
+      "bone": "torso",
+      "attachment": "badan-1"
+    },
+    {
+      "name": "kepala-1",
+      "bone": "head",
+      "attachment": "kepala-1"
+    },
+    {
+      "name": "kepala-2",
+      "bone": "head"
+    },
+    {
+      "name": "kepala-3",
+      "bone": "head"
+    },
+    {
+      "name": "mata-1",
+      "bone": "head"
+    },
+    {
+      "name": "mata-2",
+      "bone": "head"
+    },
+    {
+      "name": "mata-3",
+      "bone": "head"
+    },
+    {
+      "name": "aksesoris-1",
+      "bone": "tangan"
+    },
+    {
+      "name": "aksesoris-2",
+      "bone": "tangan"
+    },
+    {
+      "name": "aksesoris-3",
+      "bone": "tangan"
+    },
+    {
+      "name": "aksesoris-4",
+      "bone": "tangan"
+    },
+    {
+      "name": "aksesoris-5",
+      "bone": "tangan"
+    }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "sepatu": {
+          "badan-2": {
+            "x": 98,
+            "y": 99,
+            "width": 127,
+            "height": 64
+          }
+        },
+        "badan": {
+          "badan-1": {
+            "x": 0,
+            "y": 0,
+            "width": 174,
+            "height": 206
+          }
+        },
+        "kepala-1": {
+          "kepala-1": {
+            "x": 0,
+            "y": 0,
+            "width": 157,
+            "height": 128.08
+          }
+        },
+        "kepala-2": {
+          "kepala-2": {
+            "x": -0.5,
+            "y": -0.16,
+            "width": 156,
+            "height": 128.39
+          }
+        },
+        "kepala-3": {
+          "kepala-3": {
+            "x": -0.5,
+            "y": -0.16,
+            "width": 156,
+            "height": 128.39
+          }
+        },
+        "mata-1": {
+          "mata-1": {
+            "x": 0,
+            "y": 18.54,
+            "width": 97,
+            "height": 29
+          }
+        },
+        "mata-2": {
+          "mata-2": {
+            "x": -0.5,
+            "y": 19.21,
+            "width": 98,
+            "height": 33.66
+          }
+        },
+        "mata-3": {
+          "mata-3": {
+            "x": -0.5,
+            "y": 19.16,
+            "width": 106,
+            "height": 41.76
+          }
+        },
+        "aksesoris-1": {
+          "aksesoris-1": {
+            "x": 0,
+            "y": 0.06,
+            "width": 64,
+            "height": 27.56
+          }
+        },
+        "aksesoris-2": {
+          "aksesoris-2": {
+            "x": 0,
+            "y": 0.15,
+            "width": 48,
+            "height": 55.38
+          }
+        },
+        "aksesoris-3": {
+          "aksesoris-3": {
+            "x": 0,
+            "y": -0.42,
+            "width": 64,
+            "height": 32.52
+          }
+        },
+        "aksesoris-4": {
+          "aksesoris-4": {
+            "x": 0,
+            "y": 0.1,
+            "width": 92,
+            "height": 23.47
+          }
+        },
+        "aksesoris-5": {
+          "aksesoris-5": {
+            "x": 0,
+            "y": 0.12,
+            "width": 72,
+            "height": 47.44
+          }
+        }
+      }
+    }
+  ],
+  "animations": {
+    "idle": {
+      "bones": {
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.2,
+                0,
+                0.6,
+                1.5
+              ]
+            },
+            {
+              "time": 0.8,
+              "value": 1.5,
+              "curve": [
+                1,
+                1.5,
+                1.4,
+                0
+              ]
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ],
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0,
+              "curve": [
+                0.2,
+                0,
+                0.6,
+                0,
+                0.2,
+                0,
+                0.6,
+                1.5
+              ]
+            },
+            {
+              "time": 0.8,
+              "x": 0,
+              "y": 1.5,
+              "curve": [
+                1,
+                0,
+                1.4,
+                0,
+                1,
+                1.5,
+                1.4,
+                0
+              ]
+            },
+            {
+              "time": 1.6,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.24,
+                0,
+                0.72,
+                -2
+              ]
+            },
+            {
+              "time": 0.96,
+              "value": -2,
+              "curve": [
+                1.12,
+                -2,
+                1.44,
+                0
+              ]
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "jump": {
+      "bones": {
+        "hip": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0,
+              "curve": [
+                0.063,
+                0,
+                0.15,
+                0,
+                0.063,
+                0,
+                0.15,
+                -20
+              ]
+            },
+            {
+              "time": 0.15,
+              "x": 0,
+              "y": -20,
+              "curve": [
+                0.15,
+                0,
+                0.266,
+                0,
+                0.15,
+                -20,
+                0.266,
+                70
+              ]
+            },
+            {
+              "time": 0.35,
+              "x": 0,
+              "y": 70
+            },
+            {
+              "time": 0.55,
+              "x": 0,
+              "y": 65,
+              "curve": [
+                0.655,
+                0,
+                0.8,
+                0,
+                0.655,
+                65,
+                0.8,
+                -10
+              ]
+            },
+            {
+              "time": 0.8,
+              "x": 0,
+              "y": -10,
+              "curve": [
+                0.8,
+                0,
+                0.916,
+                0,
+                0.8,
+                -10,
+                0.916,
+                0
+              ]
+            },
+            {
+              "time": 1,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.063,
+                0,
+                0.15,
+                8
+              ]
+            },
+            {
+              "time": 0.15,
+              "value": 8,
+              "curve": [
+                0.15,
+                8,
+                0.266,
+                -5
+              ]
+            },
+            {
+              "time": 0.35,
+              "value": -5,
+              "curve": [
+                0.539,
+                -5,
+                0.8,
+                5
+              ]
+            },
+            {
+              "time": 0.8,
+              "value": 5,
+              "curve": [
+                0.8,
+                5,
+                0.916,
+                0
+              ]
+            },
+            {
+              "time": 1,
+              "value": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.0375,
+                0,
+                0.1125,
+                5
+              ]
+            },
+            {
+              "time": 0.15,
+              "value": 5,
+              "curve": [
+                0.2,
+                5,
+                0.3,
+                -8
+              ]
+            },
+            {
+              "time": 0.35,
+              "value": -8,
+              "curve": [
+                0.4625,
+                -8,
+                0.6875,
+                3
+              ]
+            },
+            {
+              "time": 0.8,
+              "value": 3,
+              "curve": [
+                0.85,
+                3,
+                0.95,
+                0
+              ]
+            },
+            {
+              "time": 1,
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "wave": {
+      "bones": {
+        "hip": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.0625,
+                0,
+                0.1875,
+                2
+              ]
+            },
+            {
+              "time": 0.25,
+              "value": 2,
+              "curve": [
+                0.3125,
+                2,
+                0.4375,
+                -2
+              ]
+            },
+            {
+              "time": 0.5,
+              "value": -2,
+              "curve": [
+                0.5625,
+                -2,
+                0.6875,
+                2
+              ]
+            },
+            {
+              "time": 0.75,
+              "value": 2,
+              "curve": [
+                0.8125,
+                2,
+                0.9375,
+                -2
+              ]
+            },
+            {
+              "time": 1,
+              "value": -2,
+              "curve": [
+                1.0625,
+                -2,
+                1.1875,
+                1
+              ]
+            },
+            {
+              "time": 1.25,
+              "value": 1
+            },
+            {
+              "time": 1.45,
+              "value": 0
+            }
+          ]
+        },
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.0625,
+                0,
+                0.1875,
+                4.5
+              ]
+            },
+            {
+              "time": 0.25,
+              "value": 4.5,
+              "curve": [
+                0.3125,
+                4.5,
+                0.4375,
+                -4.5
+              ]
+            },
+            {
+              "time": 0.5,
+              "value": -4.5,
+              "curve": [
+                0.5625,
+                -4.5,
+                0.6875,
+                4.5
+              ]
+            },
+            {
+              "time": 0.75,
+              "value": 4.5,
+              "curve": [
+                0.8125,
+                4.5,
+                0.9375,
+                -4.5
+              ]
+            },
+            {
+              "time": 1,
+              "value": -4.5,
+              "curve": [
+                1.0625,
+                -4.5,
+                1.1875,
+                2
+              ]
+            },
+            {
+              "time": 1.25,
+              "value": 2
+            },
+            {
+              "time": 1.45,
+              "value": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.0625,
+                0,
+                0.1875,
+                -3
+              ]
+            },
+            {
+              "time": 0.25,
+              "value": -3,
+              "curve": [
+                0.3125,
+                -3,
+                0.4375,
+                3
+              ]
+            },
+            {
+              "time": 0.5,
+              "value": 3,
+              "curve": [
+                0.5625,
+                3,
+                0.6875,
+                -3
+              ]
+            },
+            {
+              "time": 0.75,
+              "value": -3,
+              "curve": [
+                0.8125,
+                -3,
+                0.9375,
+                3
+              ]
+            },
+            {
+              "time": 1,
+              "value": 3,
+              "curve": [
+                1.0625,
+                3,
+                1.1875,
+                -1.5
+              ]
+            },
+            {
+              "time": 1.25,
+              "value": -1.5
+            },
+            {
+              "time": 1.45,
+              "value": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}
