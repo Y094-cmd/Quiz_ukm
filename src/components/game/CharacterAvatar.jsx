@@ -27,6 +27,7 @@ const UKURAN = {
   sm: 'h-14 w-14',
   md: 'h-24 w-24',
   lg: 'h-40 w-40',
+  xl: 'h-56 w-56',
 }
 
 /* Warna tetap avatar (garis luar, mata, mulut) — kontras di tema gelap. */

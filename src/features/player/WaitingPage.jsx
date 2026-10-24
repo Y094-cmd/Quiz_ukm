@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
+import Modal from '../../components/ui/Modal.jsx'
 import BrandLoader from '../../components/common/BrandLoader.jsx'
+import { PencilIcon } from '../../components/common/Icons.jsx'
 import CharacterAvatar from '../../components/game/CharacterAvatar.jsx'
 import CharacterPicker from '../../components/game/CharacterPicker.jsx'
 import ReactionBar from '../../components/game/ReactionBar.jsx'
@@ -33,6 +35,7 @@ export default function WaitingPage({ navigate }) {
   const [characterId, setCharacterId] = useState(sesi?.characterId || null)
   /* Aksesori terpisah dari karakter; bawaan kosong (polos). */
   const [aksesId, setAksesId] = useState(() => bacaAksesoriPeserta())
+  const [ubahTerbuka, setUbahTerbuka] = useState(false)
   const { daftar: reaksi, tambah: tambahReaksi } = useReaksi()
 
   /*
@@ -127,6 +130,8 @@ export default function WaitingPage({ navigate }) {
   }, [status, sesi])
 
   const gantiKarakter = (id) => {
+    if (id === characterId) return
+
     setCharacterId(id)
     simpanSesiPeserta({ ...sesi, characterId: id })
 
@@ -160,6 +165,8 @@ export default function WaitingPage({ navigate }) {
 
   /* Pilihan aksesori hanya kosmetik lokal — tidak menyentuh kontrak server. */
   const gantiAksesori = (id) => {
+    if ((id ?? null) === aksesId) return
+
     setAksesId(id)
     simpanAksesoriPeserta(id)
   }
@@ -200,8 +207,26 @@ export default function WaitingPage({ navigate }) {
               </span>
             </span>
           ) : (
-            <div className="animate-float">
-              <CharacterAvatar character={character} size="lg" aksesId={aksesId} />
+            <div className="w-full max-w-xs">
+              <div className="relative flex h-72 w-full items-center justify-center overflow-hidden rounded-card border border-hairline bg-gradient-to-br from-accent-violet/30 via-surface to-surface shadow-card">
+                <span className="pointer-events-none absolute inset-0 cyber-grid opacity-25" />
+                <div className="animate-float">
+                  <CharacterAvatar character={character} size="xl" aksesId={aksesId} />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setUbahTerbuka(true)}
+                  aria-label="Ubah karakter dan aksesori"
+                  title="Ubah karakter dan aksesori"
+                  className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full border border-white/20 bg-canvas/75 text-chalk shadow-card backdrop-blur transition-colors hover:bg-surface-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
+                >
+                  <PencilIcon className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] font-semibold text-chalk-faint">
+                Ketuk pensil untuk mengganti karakter atau aksesori.
+              </p>
             </div>
           )}
 
@@ -233,18 +258,6 @@ export default function WaitingPage({ navigate }) {
           </div>
         </Card>
 
-        {karakterMati ? null : (
-          <div className="mx-auto w-full max-w-lg">
-            <CharacterPicker
-              value={characterId}
-              onChange={gantiKarakter}
-              aksesId={aksesId}
-              onAksesChange={gantiAksesori}
-              takenIds={[]}
-            />
-          </div>
-        )}
-
         <div className="mx-auto w-full max-w-lg">
           <Button variant="ghost" full onClick={keluar}>
             Keluar dari ruang tunggu
@@ -257,6 +270,27 @@ export default function WaitingPage({ navigate }) {
           {CHARACTERS.length} karakter · skor dihitung server
         </p>
       </footer>
+
+      <Modal
+        open={ubahTerbuka && !karakterMati}
+        onClose={() => setUbahTerbuka(false)}
+        title="Ubah tampilan"
+        description="Pilih karakter dan aksesori untuk dirimu."
+        size="lg"
+        footer={
+          <Button variant="brand" full onClick={() => setUbahTerbuka(false)}>
+            Selesai
+          </Button>
+        }
+      >
+        <CharacterPicker
+          value={characterId}
+          onChange={gantiKarakter}
+          aksesId={aksesId}
+          onAksesChange={gantiAksesori}
+          takenIds={[]}
+        />
+      </Modal>
     </div>
   )
 }

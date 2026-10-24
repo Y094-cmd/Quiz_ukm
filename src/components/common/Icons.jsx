@@ -599,6 +599,17 @@ export function GoogleIcon({ className = 'h-5 w-5' }) {
   )
 }
 
+/** Pensil untuk tombol ubah karakter di ruang tunggu. */
+export function PencilIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M4 20l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z" />
+      <path d="M13.5 6.5l3 3" />
+      <path d="M4 20h5" />
+    </svg>
+  )
+}
+
 /** Wajah tersenyum untuk tombol reaksi peserta. */
 export function SmileIcon({ className = 'w-5 h-5' }) {
   return (
@@ -668,5 +679,6 @@ export default {
   CardIcon,
   ScreenIcon,
   ExternalIcon,
+  PencilIcon,
   SmileIcon,
 }
