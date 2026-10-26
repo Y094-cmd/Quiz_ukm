@@ -73,6 +73,10 @@ import {
  *   #/studio            kuis terbaru; bila belum punya kuis, satu draf dibuat
  *   #/studio?quiz=<id>  kuis tertentu (dipakai tombol "Ubah" di Perpustakaan/Dasbor)
  *   #/studio?baru=1     memaksa membuat kuis baru
+ *
+ * Admin dapat membuka kuis guru lain lewat tautan yang sama. Kuis itu dimuat
+ * langsung karena tidak ada di daftar "kuis saya"; izin menyimpannya diperiksa
+ * server lewat RLS.
  */
 
 const MAX_ANSWERS = 6
@@ -327,16 +331,25 @@ export default function StudioPage({ params = {} }) {
   const { loading, error, reload } = useAsync(async () => {
     const semua = await listMyQuizzes()
     setDaftar(semua)
-    /* Draf kuis yang sudah tidak ada lagi tidak perlu menetap di peramban. */
-    bersihkanDrafStudio(semua.map((item) => item.id))
 
-    const diminta = dimintaId ? semua.find((item) => item.id === dimintaId) : null
+    let diminta = dimintaId ? semua.find((item) => item.id === dimintaId) : null
+    let lengkapDiminta = null
 
-    if (dimintaId && !diminta) {
-      toast.info(
-        'Kuis tidak ditemukan',
-        'Kuis pada tautan itu mungkin sudah dihapus. Membuka kuis terbaru Anda.'
-      )
+    /*
+     * Kuis guru lain tidak ada di daftar "kuis saya". Admin tetap boleh
+     * membukanya lewat tombol Ubah di Perpustakaan atau panel Admin; izin
+     * menulisnya diperiksa RLS server saat disimpan.
+     */
+    if (!mintaBaru && dimintaId && !diminta) {
+      try {
+        lengkapDiminta = await getQuizWithQuestions(dimintaId)
+        diminta = { id: lengkapDiminta.id, title: lengkapDiminta.title }
+      } catch {
+        toast.info(
+          'Kuis tidak ditemukan',
+          'Kuis pada tautan itu mungkin sudah dihapus. Membuka kuis terbaru Anda.'
+        )
+      }
     }
 
     /*
@@ -352,6 +365,9 @@ export default function StudioPage({ params = {} }) {
       target = diminta || semua[0] || (await createQuiz({ title: 'Kuis tanpa judul' }))
     }
 
+    /* Draf kuis yang sudah tidak ada lagi tidak perlu menetap di peramban. */
+    bersihkanDrafStudio([...semua.map((item) => item.id), target.id])
+
     /*
      * Bila kuis yang benar-benar terbuka tidak sama dengan id pada alamat
      * (tautan menunjuk kuis milik orang lain, kuis yang sudah dihapus, atau
@@ -364,7 +380,7 @@ export default function StudioPage({ params = {} }) {
       window.history.replaceState(null, '', `#/studio?quiz=${target.id}`)
     }
 
-    const lengkap = await getQuizWithQuestions(target.id)
+    const lengkap = lengkapDiminta || (await getQuizWithQuestions(target.id))
 
     const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
     /* Baris lama mungkin masih menyimpan visibilitas "grup"; perlakukan privat. */
