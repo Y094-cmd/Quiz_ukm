@@ -60,11 +60,11 @@ comment on function public.is_admin(uuid) is
   'True bila pengguna yang diberikan (bawaan: pengguna aktif) adalah admin.';
 
 /*
- * Policy profiles_update_own mengizinkan setiap pengguna memperbarui barisnya
- * sendiri. Tanpa pelindung ini, kolom is_admin dapat diubah sendiri lewat
- * PostgREST (PATCH /profiles?id=eq.<id>) — pengguna biasa bisa mengangkat
- * dirinya menjadi admin. Trigger menolak perubahan is_admin kecuali pelakunya
- * admin (atau tidak ada auth.uid(), yaitu SQL Editor / service role).
+ * Policy profiles_update_own dan profiles_insert_own mengizinkan pengguna
+ * menulis barisnya sendiri. Tanpa pelindung ini, is_admin dapat diubah lewat
+ * PATCH, atau disisipkan lewat INSERT bila baris profil belum ada. Trigger
+ * menolak penetapan/perubahan is_admin kecuali pelakunya admin (atau tidak
+ * ada auth.uid(), yaitu SQL Editor / service role).
  */
 create or replace function public.protect_admin_flag()
 returns trigger
@@ -73,9 +73,15 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.is_admin is distinct from old.is_admin
-     and auth.uid() is not null
-     and not public.is_admin(auth.uid()) then
+  if tg_op = 'INSERT' then
+    if new.is_admin
+       and auth.uid() is not null
+       and not public.is_admin(auth.uid()) then
+      raise exception 'Hanya administrator yang dapat menetapkan status admin';
+    end if;
+  elsif new.is_admin is distinct from old.is_admin
+        and auth.uid() is not null
+        and not public.is_admin(auth.uid()) then
     raise exception 'Hanya administrator yang dapat mengubah status admin';
   end if;
 
@@ -85,7 +91,7 @@ $$;
 
 drop trigger if exists trg_protect_admin_flag on public.profiles;
 create trigger trg_protect_admin_flag
-  before update on public.profiles
+  before insert or update on public.profiles
   for each row execute function public.protect_admin_flag();
 
 
