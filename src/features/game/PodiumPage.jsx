@@ -13,6 +13,7 @@ import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import { HomeIcon, RocketIcon, TrophyIcon } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
+import { cn } from '../../lib/cn.js'
 import { getStageLeaderboard } from '../../data/api/stage.js'
 import { findCharacter } from '../../data/karakterPeserta.js'
 
@@ -87,7 +88,7 @@ export default function PodiumPage({ params = {} }) {
       <div className="absolute inset-0 cyber-grid opacity-50" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-glow-violet" />
 
-      <div className="dark-scroll relative flex min-h-full flex-col gap-8 px-gutter py-8 lg:px-gutter-lg">
+      <div className="dark-scroll relative mx-auto flex min-h-full w-full max-w-[88rem] flex-col gap-8 px-gutter py-8 lg:px-gutter-lg">
         <header className="flex flex-col items-center gap-3 text-center">
           <Badge tone="warning" icon={TrophyIcon}>
             Sesi selesai
@@ -111,35 +112,47 @@ export default function PodiumPage({ params = {} }) {
             className="mx-auto max-w-lg"
           />
         ) : (
-          <>
-            <Suspense
-              fallback={
-                <PodiumCadangan2D players={topThree} className="w-full max-w-3xl" />
-              }
-            >
-              <PodiumCeremony3D
-                className="h-[360px] w-full max-w-3xl sm:h-[460px]"
-                topThree={topThree}
-                crowd={kerumunan}
-                fallback={<PodiumStage players={topThree} />}
-              />
-            </Suspense>
+          <div
+            className={cn(
+              'w-full',
+              rest.length > 0
+                ? 'mx-auto grid max-w-3xl gap-6 xl:mx-0 xl:max-w-none xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-start'
+                : 'mx-auto max-w-3xl'
+            )}
+          >
+            <div className="w-full">
+              <Suspense
+                fallback={
+                  <PodiumCadangan2D players={topThree} className="w-full" />
+                }
+              >
+                <PodiumCeremony3D
+                  className="h-[360px] w-full sm:h-[460px] xl:h-[540px]"
+                  topThree={topThree}
+                  crowd={kerumunan}
+                  fallback={<PodiumStage players={topThree} />}
+                />
+              </Suspense>
+            </div>
 
             {rest.length > 0 ? (
-              <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
-                <div className="flex items-center gap-2">
+              <div className="flex w-full flex-col gap-3 xl:max-h-[540px]">
+                <div className="flex shrink-0 items-center gap-2">
                   <h2 className="text-sm font-bold text-chalk">Peringkat 4 dan seterusnya</h2>
                   <Badge tone="neutral" size="sm" className="ml-auto">
                     {rest.length} peserta
                   </Badge>
                 </div>
 
-                <Card padding="md">
+                <Card
+                  padding="md"
+                  className="dark-scroll xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overscroll-contain"
+                >
                   <LeaderboardList players={rest} startRank={4} showDelta={false} />
                 </Card>
               </div>
             ) : null}
-          </>
+          </div>
         )}
 
         <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-center gap-3 pb-4">
