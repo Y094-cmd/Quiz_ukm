@@ -135,7 +135,7 @@ export default function PodiumPage({ params = {} }) {
                 </div>
 
                 <Card padding="md">
-                  <LeaderboardList players={rest} showDelta={false} />
+                  <LeaderboardList players={rest} startRank={4} showDelta={false} />
                 </Card>
               </div>
             ) : null}

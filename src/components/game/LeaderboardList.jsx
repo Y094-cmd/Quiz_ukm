@@ -85,12 +85,14 @@ function Pergerakan({ sekarang, sebelumnya }) {
 export default function LeaderboardList({
   players = [],
   prev = [],
+  startRank = 1,
   highlightId = null,
   showDelta = true,
   maxRows = null,
   reveal = 'stage',
   className = '',
 }) {
+  const nomorAwal = Math.max(1, Number(startRank) || 1)
   const adaSnapshot = prev.length > 0
   const perluReveal =
     reveal === 'stage' && adaSnapshot && players.length > 0 && !samaPapan(players, prev)
@@ -121,13 +123,13 @@ export default function LeaderboardList({
   const orderKey = rows.map((player) => `${player.id}:${player.score}`).join('|')
   const wadahRef = useFlipReorder(orderKey)
 
-  const peringkatLama = new Map(prev.map((player, index) => [player.id, index + 1]))
+  const peringkatLama = new Map(prev.map((player, index) => [player.id, nomorAwal + index]))
   const tampilDelta = showDelta && adaSnapshot && deltaSiap
 
   return (
     <ol ref={wadahRef} className={cn('animate-fade-in relative flex flex-col gap-2', className)}>
       {rows.map((player, index) => {
-        const rank = index + 1
+        const rank = nomorAwal + index
         const isTop = rank <= 3
         const isHighlighted = highlightId && player.id === highlightId
         const sebelumnya = peringkatLama.get(player.id)
