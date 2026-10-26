@@ -117,7 +117,7 @@ export default function ProfilePage() {
             Profil Anda
           </h2>
           <p className="text-sm text-chalk-mute">
-            Nama ini tampil pada kuis dan grup yang Anda buat.
+            Nama ini tampil pada kuis dan laporan yang Anda buat.
           </p>
         </header>
 
@@ -159,7 +159,7 @@ export default function ProfilePage() {
                   if (errors.displayName) setErrors({})
                 }}
                 error={errors.displayName}
-                hint="Nama ini terlihat oleh peserta dan anggota grup."
+                hint="Nama ini terlihat oleh peserta dan pengajar lain di Jelajahi."
                 required
               />
 

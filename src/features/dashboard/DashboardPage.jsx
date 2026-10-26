@@ -16,17 +16,20 @@ import { CloseIcon, LibraryIcon, PlusIcon } from '../../components/common/Icons.
 import {
   CompassIcon,
   GraduationCapIcon,
-  GroupsIcon,
   PlayIcon,
   RocketIcon,
   ScreenIcon,
   SlidersIcon,
   TargetIcon,
-  TrophyIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { useDisplayName } from '../../lib/auth.js'
-import { listMyQuizzes, listReadableQuizzes, setQuizFavorite } from '../../data/api/quizzes.js'
+import {
+  duplicateQuiz,
+  listMyQuizzes,
+  listReadableQuizzes,
+  setQuizFavorite,
+} from '../../data/api/quizzes.js'
 import toast from '../../components/ui/toast.js'
 
 /**
@@ -60,7 +63,6 @@ import toast from '../../components/ui/toast.js'
 function ringkas(daftar) {
   return {
     kuis: daftar.length,
-    aktif: daftar.filter((quiz) => quiz.status === 'aktif').length,
     soal: daftar.reduce((total, quiz) => total + (quiz.questionCount || 0), 0),
     main: daftar.reduce((total, quiz) => total + (quiz.plays || 0), 0),
   }
@@ -127,6 +129,19 @@ export default function DashboardPage() {
     }
   }
 
+  const gunakanTemplate = async (target) => {
+    try {
+      const salinan = await duplicateQuiz(target.id)
+      toast.success(
+        'Template siap dipakai',
+        `"${salinan.title}" disalin ke Perpustakaan Anda sebagai draf privat.`
+      )
+      window.location.hash = `/studio?quiz=${salinan.id}`
+    } catch (issue) {
+      toast.error('Gagal membuat template', issue.message || 'Coba lagi sebentar.')
+    }
+  }
+
   const angka = ringkas(milikSaya)
 
   const buatKuis = () => {
@@ -134,10 +149,9 @@ export default function DashboardPage() {
   }
 
   const ringkasan = [
-    { id: 'quiz', icon: LibraryIcon, tone: 'blue', label: 'Kuis', value: angka.kuis, hint: `${angka.aktif} aktif` },
+    { id: 'quiz', icon: LibraryIcon, tone: 'blue', label: 'Kuis', value: angka.kuis, hint: 'di perpustakaan' },
     { id: 'soal', icon: TargetIcon, tone: 'cyan', label: 'Soal', value: angka.soal, hint: 'di semua kuis' },
     { id: 'main', icon: PlayIcon, tone: 'violet', label: 'Permainan', value: angka.main.toLocaleString('id-ID'), hint: 'sesi dijalankan' },
-    { id: 'juara', icon: TrophyIcon, tone: 'coral', label: 'Status', value: `${angka.kuis === 0 ? 0 : Math.round((angka.aktif / angka.kuis) * 100)}%`, hint: 'kuis aktif' },
   ]
 
   const alat = [
@@ -166,7 +180,7 @@ export default function DashboardPage() {
       icon: CompassIcon,
       tone: 'cyan',
       title: 'Telusuri kuis',
-      description: 'Temukan kuis publik dari pengajar lain dan kuis yang dibagikan ke grup.',
+      description: 'Temukan kuis publik dari pengajar lain, lalu pakai sebagai template kuis Anda.',
       actionLabel: 'Buka Jelajahi',
       onSelect: () => {
         window.location.hash = '/discover'
@@ -219,14 +233,14 @@ export default function DashboardPage() {
       },
     },
     {
-      id: 'grup',
-      icon: GroupsIcon,
-      title: 'Bagikan ke grup',
-      description: 'Pilih visibilitas "Grup" supaya anggota grup Anda ikut melihatnya.',
-      done: milikSaya.some((quiz) => quiz.visibility === 'grup'),
-      actionLabel: 'Buka Grup',
+      id: 'laporan',
+      icon: ScreenIcon,
+      title: 'Tinjau laporan sesi',
+      description: 'Setelah sesi berjalan, lihat kehadiran, ketepatan, dan skor peserta di Laporan.',
+      done: angka.main > 0,
+      actionLabel: 'Buka Laporan',
       onSelect: () => {
-        window.location.hash = '/groups'
+        window.location.hash = '/reports'
       },
     },
   ]
@@ -327,13 +341,13 @@ export default function DashboardPage() {
                 </div>
 
                 {loading ? (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {Array.from({ length: 4 }).map((_, index) => (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {Array.from({ length: 3 }).map((_, index) => (
                       <Skeleton.Block key={index} className="h-[92px] w-full" />
                     ))}
                   </div>
                 ) : (
-                  <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {ringkasan.map((item) => (
                       <div
                         key={item.id}
@@ -438,10 +452,10 @@ export default function DashboardPage() {
                     size="sm"
                     variant="ghost"
                     onClick={() => {
-                      window.location.hash = '/library'
+                      window.location.hash = '/discover'
                     }}
                   >
-                    Buka Perpustakaan
+                    Jelajahi semua
                   </Button>
                 }
               >
@@ -449,13 +463,7 @@ export default function DashboardPage() {
                   <QuizCard
                     key={quiz.id}
                     quiz={quiz}
-                    onToggleFavorite={toggleFavorite}
-                    onHost={(terpilih) => {
-                      window.location.hash = `/host?quiz=${terpilih.id}`
-                    }}
-                    onEdit={(terpilih) => {
-                      window.location.hash = `/studio?quiz=${terpilih.id}`
-                    }}
+                    onDuplicate={gunakanTemplate}
                   />
                 ))}
               </Carousel>

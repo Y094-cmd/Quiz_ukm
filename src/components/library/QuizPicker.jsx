@@ -1,4 +1,3 @@
-import Badge from '../ui/Badge.jsx'
 import Button from '../ui/Button.jsx'
 import EmptyState from '../ui/EmptyState.jsx'
 import { CheckIcon, ChevronRightIcon, LibraryIcon, PlusIcon } from '../common/Icons.jsx'
@@ -14,7 +13,7 @@ import { CheckIcon, ChevronRightIcon, LibraryIcon, PlusIcon } from '../common/Ic
  * membawa kuis mana yang dimaksud.
  *
  * Komponen ini menyajikan daftar kuis dengan jelas: judul, mata pelajaran,
- * jumlah soal, dan status. Kuis yang sedang aktif ditandai.
+ * jumlah soal. Kuis yang sedang dibuka ditandai.
  *
  * Setiap baris adalah <button> supaya dapat dijangkau keyboard, bukan div
  * yang diberi onClick.
@@ -76,10 +75,6 @@ export default function QuizPicker({
                     <span>{quiz.plays ?? 0} kali dimainkan</span>
                   </span>
                 </span>
-
-                <Badge tone={quiz.status === 'aktif' ? 'success' : 'neutral'} size="sm">
-                  {quiz.status === 'aktif' ? 'Aktif' : 'Draf'}
-                </Badge>
 
                 {aktif ? (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-accent-blue">

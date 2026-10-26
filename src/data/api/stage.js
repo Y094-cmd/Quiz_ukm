@@ -29,6 +29,7 @@ export async function getStageSession(sessionId) {
     pin: row.pin,
     status: row.status,
     quizId: row.quiz_id,
+    quizTitle: row.quiz_title_snapshot || '',
     questionIndex: row.current_question_idx ?? 0,
   }
 }
@@ -38,13 +39,33 @@ export async function getStageSession(sessionId) {
  *
  * Nomor dijepit ke rentang soal yang benar-benar ada, sehingga alamat dengan
  * `q` berlebihan tetap menampilkan sesuatu alih-alih halaman kosong.
+ *
+ * Bila kuis sumbernya sudah dihapus, `quiz_id` sesi bernilai null. Riwayat
+ * sesi tetap ada (skor dan peserta tidak ikut terhapus), tetapi soal tidak
+ * dapat ditampilkan lagi — hasilnya ditandai `arsip` agar halaman menjelaskan
+ * keadaan itu alih-alih menampilkan galat.
  */
 export async function getStageResult(sessionId, nomor = 1) {
   const sesi = await getStageSession(sessionId)
+
+  if (!sesi.quizId) {
+    const peserta = await listPlayers(sessionId)
+    return {
+      sesi,
+      arsip: true,
+      kuis: { id: null, title: sesi.quizTitle || 'Kuis tanpa judul', questions: [] },
+      soal: null,
+      nomor: 0,
+      total: 0,
+      sebaran: [],
+      jumlahPeserta: peserta.length,
+    }
+  }
+
   const kuis = await getQuizWithQuestions(sesi.quizId)
 
   if (kuis.questions.length === 0) {
-    return { sesi, kuis, soal: null, nomor: 0, total: 0, sebaran: [], jumlahPeserta: 0 }
+    return { sesi, arsip: false, kuis, soal: null, nomor: 0, total: 0, sebaran: [], jumlahPeserta: 0 }
   }
 
   const urut = Math.min(Math.max(1, Number(nomor) || 1), kuis.questions.length)
@@ -55,6 +76,7 @@ export async function getStageResult(sessionId, nomor = 1) {
 
   return {
     sesi,
+    arsip: false,
     kuis,
     soal,
     nomor: urut,
@@ -69,11 +91,12 @@ export async function getStageLeaderboard(sessionId) {
   const sesi = await getStageSession(sessionId)
 
   /*
-   * Judul kuis diambil terpisah (bukan lewat getQuizWithQuestions) karena layar
-   * ini tidak memerlukan pertanyaan sama sekali — mengambil seluruh pohon kuis
-   * hanya untuk satu judul akan boros.
+   * Judul diambil dari salinan pada sesi supaya riwayat tetap punya nama
+   * setelah kuis sumbernya dihapus. Kuis yang masih ada dipakai sebagai
+   * cadangan untuk sesi lama yang belum memiliki snapshot.
    */
-  const judul = await getQuizTitle(sesi.quizId)
+  const judul =
+    sesi.quizTitle || (sesi.quizId ? await getQuizTitle(sesi.quizId) : 'Kuis tanpa judul')
   const papan = await getLeaderboard(sessionId)
 
   return { sesi, judul, papan }

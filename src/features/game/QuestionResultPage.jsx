@@ -13,6 +13,7 @@ import {
   GroupsIcon,
   LibraryIcon,
   TargetIcon,
+  TrophyIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { getStageResult } from '../../data/api/stage.js'
@@ -43,21 +44,56 @@ export default function QuestionResultPage({ params = {} }) {
   if (loading) return <StageLoading />
   if (error) return <StageError error={error} onRetry={reload} />
 
-  const { sesi, kuis, soal, nomor: urut, total, sebaran, jumlahPeserta } = data
+  const { sesi, kuis, soal, nomor: urut, total, sebaran, jumlahPeserta, arsip } = data
 
   const topbar = (
     <StageTopBar pin={sesi.pin} quizTitle={kuis.title} participants={jumlahPeserta} />
   )
 
-  // Kuis tanpa pertanyaan: jelaskan keadaannya alih-alih menampilkan layar kosong.
+  /*
+   * Kuis tanpa pertanyaan atau kuis sumber yang sudah dihapus: jelaskan
+   * keadaannya alih-alih menampilkan layar kosong. Riwayat sesi yang sudah
+   * diarsipkan tetap dapat dibuka lewat Peringkat dan Podium.
+   */
   if (!soal) {
     return (
-      <StageLayout topbar={topbar}>
+      <StageLayout
+        topbar={topbar}
+        controls={
+          <StageControls status={arsip ? 'Arsip sesi' : 'Tanpa pertanyaan'}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                window.location.hash = `/leaderboard?session=${sesi.id}`
+              }}
+            >
+              Peringkat
+            </Button>
+            {arsip ? (
+              <Button
+                size="sm"
+                variant="primary"
+                leadingIcon={TrophyIcon}
+                onClick={() => {
+                  window.location.hash = `/podium?session=${sesi.id}`
+                }}
+              >
+                Podium
+              </Button>
+            ) : null}
+          </StageControls>
+        }
+      >
         <div className="flex h-full items-center justify-center px-gutter">
           <EmptyState
-            icon={LibraryIcon}
-            title="Kuis ini belum punya pertanyaan"
-            description="Tambahkan pertanyaan di Studio Kuis, lalu jalankan sesi baru dari Layar Host."
+            icon={arsip ? TrophyIcon : LibraryIcon}
+            title={arsip ? 'Kuis sumber sudah dihapus' : 'Kuis ini belum punya pertanyaan'}
+            description={
+              arsip
+                ? 'Soal tidak dapat ditampilkan lagi, tetapi riwayat sesi, skor, dan peserta tetap tersimpan dan dapat dibuka lewat Peringkat atau Podium.'
+                : 'Tambahkan pertanyaan di Studio Kuis, lalu jalankan sesi baru dari Layar Host.'
+            }
             className="max-w-lg"
           />
         </div>

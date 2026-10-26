@@ -1,4 +1,3 @@
-import Badge from '../ui/Badge.jsx'
 import Button from '../ui/Button.jsx'
 import Card from '../ui/Card.jsx'
 import { CopyIcon, FolderIcon, TrashIcon, ClockIcon, GroupsIcon, PlayIcon, SlidersIcon } from '../common/Icons.jsx'
@@ -20,11 +19,6 @@ const TONE_BAR = {
   violet: 'bg-accent-violet',
   cyan: 'bg-accent-cyan',
   coral: 'bg-accent-coral',
-}
-
-const STATUS_TONE = {
-  aktif: 'success',
-  draf: 'neutral',
 }
 
 /** Ikon aksi kecil bergaya seragam. */
@@ -68,17 +62,9 @@ export default function QuizCard({
       <div className={'h-1 w-full rounded-t-card ' + (TONE_BAR[quiz.tone] || TONE_BAR.blue)} />
 
       <div className="flex flex-col gap-4 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="truncate font-display text-base font-bold text-chalk">{quiz.title}</h3>
-            <p className="mt-1 truncate text-xs font-semibold text-chalk-mute">{quiz.subject}</p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Badge tone={STATUS_TONE[quiz.status] || 'neutral'} size="sm">
-              {quiz.status === 'aktif' ? 'Aktif' : 'Draf'}
-            </Badge>
-          </div>
+        <div className="min-w-0">
+          <h3 className="truncate font-display text-base font-bold text-chalk">{quiz.title}</h3>
+          <p className="mt-1 truncate text-xs font-semibold text-chalk-mute">{quiz.subject}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-chalk-mute">
@@ -104,12 +90,26 @@ export default function QuizCard({
         ) : null}
 
         <div className="mt-auto flex items-center gap-2 border-t border-hairline pt-4">
-          <Button size="sm" variant="primary" leadingIcon={PlayIcon} onClick={() => onHost?.(quiz)}>
-            Mainkan
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => onEdit?.(quiz)}>
-            Ubah
-          </Button>
+          {onHost ? (
+            <Button size="sm" variant="primary" leadingIcon={PlayIcon} onClick={() => onHost(quiz)}>
+              Mainkan
+            </Button>
+          ) : null}
+          {onEdit ? (
+            <Button size="sm" variant="ghost" onClick={() => onEdit(quiz)}>
+              Ubah
+            </Button>
+          ) : null}
+          {!onHost && !onEdit && onDuplicate ? (
+            <Button
+              size="sm"
+              variant="primary"
+              leadingIcon={CopyIcon}
+              onClick={() => onDuplicate(quiz)}
+            >
+              Gunakan template
+            </Button>
+          ) : null}
 
           {/* Aksi lanjutan — HANYA pada Perpustakaan (handler diberikan). */}
           {adaAksiLanjutan ? (
@@ -119,7 +119,7 @@ export default function QuizCard({
                   <FolderIcon className="h-4 w-4" />
                 </IkonAksi>
               ) : null}
-              {onDuplicate ? (
+              {onDuplicate && (onHost || onEdit) ? (
                 <IkonAksi label="Buat salinan kuis" onClick={() => onDuplicate(quiz)}>
                   <CopyIcon className="h-4 w-4" />
                 </IkonAksi>

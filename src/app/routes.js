@@ -7,8 +7,8 @@ import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import LibraryPage from '../features/library/LibraryPage.jsx'
 import DiscoverPage from '../features/discover/DiscoverPage.jsx'
 import ReportsPage from '../features/reports/ReportsPage.jsx'
-import GroupsPage from '../features/groups/GroupsPage.jsx'
 import ProfilePage from '../features/profile/ProfilePage.jsx'
+import AdminPage from '../features/admin/AdminPage.jsx'
 import StudioPage from '../features/creator/StudioPage.jsx'
 import CharacterStudio from '../components/CharacterStudio.tsx'
 import HostView from '../features/host/HostView.jsx'
@@ -112,12 +112,12 @@ export const ROUTES = [
     element: ReportsPage,
   },
   {
-    id: 'groups',
-    path: 'groups',
-    label: 'Grup',
+    id: 'admin',
+    path: 'admin',
+    label: 'Admin',
     group: 'aplikasi',
     layout: 'dev',
-    element: GroupsPage,
+    element: AdminPage,
     protected: true,
   },
   {

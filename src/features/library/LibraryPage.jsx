@@ -4,6 +4,7 @@ import AppLayout from '../../layouts/AppLayout.jsx'
 import SideNav from '../../components/dashboard/SideNav.jsx'
 import TopBar from '../../components/dashboard/TopBar.jsx'
 import QuizCard from '../../components/library/QuizCard.jsx'
+import DeleteQuizDialog from '../../components/library/DeleteQuizDialog.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
@@ -17,17 +18,15 @@ import {
   FolderIcon,
   LibraryIcon,
   PlusIcon,
-  TrashIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import {
-  deleteQuiz,
   duplicateQuiz,
   listReadableQuizzes,
   setQuizFavorite,
   updateQuiz,
 } from '../../data/api/quizzes.js'
-import { useDisplayName } from '../../lib/auth.js'
+import { useAuthSession, useDisplayName } from '../../lib/auth.js'
 import toast from '../../components/ui/toast.js'
 
 /**
@@ -44,26 +43,24 @@ import toast from '../../components/ui/toast.js'
 /** Penyaring yang benar-benar punya padanan di database. */
 const FILTERS = [
   { id: 'semua', label: 'Semua' },
-  { id: 'aktif', label: 'Aktif' },
-  { id: 'draf', label: 'Draf' },
   { id: 'favorit', label: 'Favorit' },
 ]
 
 function applyFilter(items, filterId) {
-  if (filterId === 'aktif') return items.filter((quiz) => quiz.status === 'aktif')
-  if (filterId === 'draf') return items.filter((quiz) => quiz.status !== 'aktif')
   if (filterId === 'favorit') return items.filter((quiz) => quiz.favorite)
   return items
 }
 
 export default function LibraryPage() {
   const { name: userName } = useDisplayName()
+  const { user } = useAuthSession()
   const [filter, setFilter] = useState('semua')
   const [folderFilter, setFolderFilter] = useState('semua')
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
-  /* Dialog aksi: { jenis: 'hapus' | 'folder', quiz } — null saat tertutup. */
+  /* Dialog folder: { jenis: 'folder', quiz } — null saat tertutup. */
   const [dialog, setDialog] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const [folderText, setFolderText] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -108,25 +105,6 @@ export default function LibraryPage() {
       reload()
     } catch (issue) {
       toast.error('Gagal menduplikat kuis', issue.message || 'Coba lagi sebentar.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const hapusKuis = async (target) => {
-    setBusy(true)
-    try {
-      await deleteQuiz(target.id)
-      toast.info('Kuis dihapus', target.title)
-      setDialog(null)
-      reload()
-    } catch (issue) {
-      const pesan = String(issue.message || '')
-      const kode = /relaten|foreign key/i.test(pesan)
-        ? 'Kuis ini masih punya sesi permainan (riwayat laporan), sehingga tidak boleh dihapus agar riwayat skor peserta tetap utuh.'
-        : issue.message
-      toast.error('Kuis tidak dapat dihapus', kode)
-      setDialog(null)
     } finally {
       setBusy(false)
     }
@@ -178,7 +156,7 @@ export default function LibraryPage() {
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1.5">
             <h2 className="font-display text-2xl font-bold tracking-tight text-chalk">
-              Kuis Anda dan kuis yang dibagikan
+              Kuis Anda dan kuis publik
             </h2>
             <p className="text-sm text-chalk-mute">
               {items.length} kuis dapat diakses, {items.filter((quiz) => quiz.favorite).length}{' '}
@@ -293,22 +271,33 @@ export default function LibraryPage() {
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {visible.map((quiz) => (
-                <QuizCard
-                  key={quiz.id}
-                  quiz={quiz}
-                  onToggleFavorite={toggleFavorite}
-                  onHost={(target) => {
-                    window.location.hash = `/host?quiz=${target.id}`
-                  }}
-                  onEdit={(target) => {
-                    window.location.hash = `/studio?quiz=${target.id}`
-                  }}
-                  onDuplicate={(target) => duplikatKuis(target)}
-                  onDelete={(target) => setDialog({ jenis: 'hapus', quiz: target })}
-                  onMoveFolder={bukaFolder}
-                />
-              ))}
+              {visible.map((quiz) => {
+                const milikSendiri = Boolean(user?.id && quiz.ownerId === user.id)
+                return (
+                  <QuizCard
+                    key={quiz.id}
+                    quiz={quiz}
+                    onToggleFavorite={milikSendiri ? toggleFavorite : undefined}
+                    onHost={
+                      milikSendiri
+                        ? (target) => {
+                            window.location.hash = `/host?quiz=${target.id}`
+                          }
+                        : undefined
+                    }
+                    onEdit={
+                      milikSendiri
+                        ? (target) => {
+                            window.location.hash = `/studio?quiz=${target.id}`
+                          }
+                        : undefined
+                    }
+                    onDuplicate={(target) => duplikatKuis(target)}
+                    onDelete={milikSendiri ? (target) => setDeleteTarget(target) : undefined}
+                    onMoveFolder={milikSendiri ? bukaFolder : undefined}
+                  />
+                )
+              })}
             </div>
 
             <Card padding="md" variant="plain" className="flex flex-wrap items-center gap-3">
@@ -334,41 +323,6 @@ export default function LibraryPage() {
           />
           <div className="absolute inset-x-0 top-16 mx-auto w-full max-w-md px-4 sm:top-28">
             <Card padding="lg" className="relative flex flex-col gap-4">
-              {dialog.jenis === 'hapus' ? (
-                <>
-                  <div className="flex items-start gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-danger/15 text-danger">
-                      <TrashIcon className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="font-display text-lg font-bold text-chalk">
-                        Hapus kuis ini?
-                      </h3>
-                      <p className="mt-1 truncate text-sm text-chalk-mute">
-                        {dialog.quiz.title} — {dialog.quiz.questionCount} soal ikut terhapus.
-                      </p>
-                    </div>
-                  </div>
-                  <p className="text-xs font-semibold text-chalk-faint">
-                    Kuis yang punya riwayat sesi permainan tidak dapat dihapus supaya skor
-                    peserta di Laporan tetap tersimpan.
-                  </p>
-                  <div className="flex flex-col gap-2 sm:flex-row-reverse">
-                    <Button
-                      variant="danger"
-                      full
-                      loading={busy}
-                      onClick={() => hapusKuis(dialog.quiz)}
-                    >
-                      Hapus kuis
-                    </Button>
-                    <Button variant="ghost" full onClick={() => setDialog(null)}>
-                      Batal
-                    </Button>
-                  </div>
-                </>
-              ) : null}
-
               {dialog.jenis === 'folder' ? (
                 <>
                   <div className="flex items-start gap-3">
@@ -426,6 +380,15 @@ export default function LibraryPage() {
           </div>
         </div>
       ) : null}
+
+      <DeleteQuizDialog
+        quiz={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={() => {
+          setDeleteTarget(null)
+          reload()
+        }}
+      />
 
       {/* Drawer navigasi untuk layar kecil */}
       {drawerOpen ? (

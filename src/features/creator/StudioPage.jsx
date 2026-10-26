@@ -157,8 +157,11 @@ const LANGUAGE_OPTIONS = [
 
 const VISIBILITY_OPTIONS = [
   { value: 'privat', label: 'Privat', desc: 'Hanya saya yang dapat membuka dan memainkannya.' },
-  { value: 'grup', label: 'Grup', desc: 'Anggota grup saya dapat membuka kuis ini.' },
-  { value: 'publik', label: 'Publik', desc: 'Siapa saja dapat menemukan dan memainkannya.' },
+  {
+    value: 'publik',
+    label: 'Publik',
+    desc: 'Tampil di Jelajahi dan dapat dipakai pengajar lain sebagai template.',
+  },
 ]
 
 /**
@@ -247,7 +250,6 @@ function emptyQuiz() {
     visibility: 'privat',
     folder: '',
     subject: '',
-    status: 'draf',
     questions: [],
   }
 }
@@ -365,7 +367,12 @@ export default function StudioPage({ params = {} }) {
     const lengkap = await getQuizWithQuestions(target.id)
 
     const pertanyaan = lengkap.questions.length > 0 ? lengkap.questions : [newQuestion()]
-    const berikut = { ...lengkap, questions: pertanyaan }
+    /* Baris lama mungkin masih menyimpan visibilitas "grup"; perlakukan privat. */
+    const berikut = {
+      ...lengkap,
+      visibility: lengkap.visibility === 'publik' ? 'publik' : 'privat',
+      questions: pertanyaan,
+    }
     const serverJson = JSON.stringify(berikut)
 
     setQuizId(target.id)
@@ -377,7 +384,11 @@ export default function StudioPage({ params = {} }) {
      */
     const draf = bacaDrafStudio(target.id)
     if (draf && JSON.stringify({ ...draf.quiz, id: berikut.id }) !== serverJson) {
-      setQuiz({ ...draf.quiz, id: berikut.id })
+      setQuiz({
+        ...draf.quiz,
+        id: berikut.id,
+        visibility: draf.quiz.visibility === 'publik' ? 'publik' : 'privat',
+      })
       const aktifAda = draf.aktifId && draf.quiz.questions.some((q) => q.id === draf.aktifId)
       setActiveId(aktifAda ? draf.aktifId : draf.quiz.questions[0].id)
       setSnapshot(serverJson)
@@ -418,7 +429,6 @@ export default function StudioPage({ params = {} }) {
         visibility: quiz.visibility,
         folder: quiz.folder,
         subject: quiz.subject,
-        status: quiz.status,
       },
       quiz.questions
     )
@@ -931,11 +941,7 @@ export default function StudioPage({ params = {} }) {
                     {completeCount}/{quiz.questions.length} soal lengkap
                   </Badge>
                   <Badge tone="neutral" size="sm">
-                    {quiz.visibility === 'privat'
-                      ? 'Privat'
-                      : quiz.visibility === 'grup'
-                        ? 'Grup'
-                        : 'Publik'}
+                    {quiz.visibility === 'publik' ? 'Publik' : 'Privat'}
                   </Badge>
                   {adaPerubahan ? (
                     <Badge tone="cyan" size="sm" dot>

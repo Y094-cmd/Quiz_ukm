@@ -234,6 +234,47 @@ export function useDisplayName() {
   return { name: nama, loading }
 }
 
+/**
+ * Status admin pengguna aktif.
+ *
+ * `is_admin` dibaca dari tabel profiles. Bila kolom belum ada (migrasi 0014
+ * belum dijalankan), status jatuh ke false — halaman admin tidak muncul dan
+ * seluruh RPC admin memang belum tersedia.
+ */
+export function useAdminStatus() {
+  const { user, loading } = useAuthSession()
+  const [state, setState] = useState({ loading: true, isAdmin: false })
+
+  useEffect(() => {
+    let aktif = true
+
+    if (loading) return undefined
+    if (!user || user.is_anonymous || !supabase) {
+      setState({ loading: false, isAdmin: false })
+      return undefined
+    }
+
+    setState({ loading: true, isAdmin: false })
+    supabase
+      .from('profiles')
+      .select('is_admin')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (aktif) setState({ loading: false, isAdmin: !error && Boolean(data?.is_admin) })
+      })
+      .catch(() => {
+        if (aktif) setState({ loading: false, isAdmin: false })
+      })
+
+    return () => {
+      aktif = false
+    }
+  }, [user?.id, user?.is_anonymous, loading])
+
+  return state
+}
+
 /* ----------------------------- Penyedia aktif ----------------------------- */
 
 /**
@@ -328,4 +369,5 @@ export default {
   useDisplayName,
   useEnabledProviders,
   useAuthSession,
+  useAdminStatus,
 }

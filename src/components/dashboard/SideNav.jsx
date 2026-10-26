@@ -1,12 +1,13 @@
 import BrandLogo from '../brand/BrandLogo.jsx'
 import { cn } from '../../lib/cn.js'
+import { useAdminStatus } from '../../lib/auth.js'
 import {
   CompassIcon,
-  GroupsIcon,
   HomeIcon,
   LibraryIcon,
   PlusIcon,
   ReportsIcon,
+  ShieldIcon,
   SparklesIcon,
   UserIcon,
 } from '../common/Icons.jsx'
@@ -17,6 +18,9 @@ import {
  * `items` menerima array { id, label, href, icon, badge? }.
  * Komponen ini hanya menyajikan tampilan; perpindahan halaman ditangani
  * oleh pemanggil lewat onClick.
+ *
+ * Butir Admin hanya ditambahkan bila akun aktif punya `is_admin` — pengajar
+ * biasa tidak melihat pintu masuk ke halaman pengelolaan.
  */
 export const DEFAULT_NAV_ITEMS = [
   { id: 'dashboard', label: 'Dasbor', href: '#/dashboard', icon: HomeIcon },
@@ -24,9 +28,10 @@ export const DEFAULT_NAV_ITEMS = [
   { id: 'library', label: 'Perpustakaan Kuis', href: '#/library', icon: LibraryIcon },
   { id: 'studio', label: 'Studio Kuis', href: '#/studio', icon: SparklesIcon },
   { id: 'reports', label: 'Laporan', href: '#/reports', icon: ReportsIcon },
-  { id: 'groups', label: 'Grup', href: '#/groups', icon: GroupsIcon },
   { id: 'profile', label: 'Profil', href: '#/profile', icon: UserIcon },
 ]
+
+const ADMIN_ITEM = { id: 'admin', label: 'Admin', href: '#/admin', icon: ShieldIcon }
 
 export default function SideNav({
   items = DEFAULT_NAV_ITEMS,
@@ -35,6 +40,9 @@ export default function SideNav({
   onCreate,
   className = '',
 }) {
+  const { isAdmin } = useAdminStatus()
+  const navItems = isAdmin ? [...items, ADMIN_ITEM] : items
+
   return (
     <nav className={cn('flex h-full flex-col gap-1 p-4', className)}>
       <a href="#/landing" className="mb-4 flex items-center px-1" aria-label="CodeLabz, beranda">
@@ -55,7 +63,7 @@ export default function SideNav({
       ) : null}
 
       <ul className="flex flex-col gap-0.5">
-        {items.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon
           const isActive = item.id === active
 

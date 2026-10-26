@@ -12,12 +12,11 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import Skeleton from '../../components/ui/Skeleton.jsx'
 import {
-  CheckIcon,
   ClockIcon,
   CloseIcon,
   CompassIcon,
+  CopyIcon,
   EyeIcon,
-  GroupsIcon,
   LibraryIcon,
   PlayIcon,
   ShapesIcon,
@@ -25,19 +24,20 @@ import {
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { getCurrentUser, useDisplayName } from '../../lib/auth.js'
-import { getQuizWithQuestions, listMyQuizzes, listReadableQuizzes } from '../../data/api/quizzes.js'
+import { duplicateQuiz, getQuizPreview, listMyQuizzes, listReadableQuizzes } from '../../data/api/quizzes.js'
 import toast from '../../components/ui/toast.js'
 
 /**
  * Jelajahi kuis (padanan "Discover" pada Kahoot).
  *
- * Yang ditampilkan hanyalah kuis PUBLIK dan kuis yang dibagikan ke grup milik
- * pengguna — keduanya benar-benar terlihat oleh Row Level Security. Kuis milik
- * pengguna sendiri TIDAK ikut di sini; kuis milik sendiri ada di Perpustakaan.
+ * Yang ditampilkan hanyalah kuis PUBLIK milik pengajar lain. Kuis milik sendiri
+ * TIDAK ikut di sini; kuis milik sendiri ada di Perpustakaan.
  *
- * Kuis orang lain TIDAK dapat dijalankan dari sini: make sesi permainan hanya
- * boleh dibuat untuk kuis milik sendiri (ditegakkan di database), sehingga
- * setiap kartu menawarkan PRATINJAU soal, bukan menjalankan sesi.
+ * Kuis orang lain tidak dijalankan langsung dari sini — sesi permainan hanya
+ * boleh dibuat untuk kuis milik sendiri (ditegakkan di database). Kartu dan
+ * pratinjau menawarkan "Gunakan sebagai template": server membuat salinan
+ * privat berisi seluruh soal dan pilihan jawaban, lalu pengguna diarahkan ke
+ * Studio untuk menyesuaikannya.
  */
 
 /** Urutan tampilan. */
@@ -65,7 +65,7 @@ const TILE_TONES = [
 ]
 
 /** Kartu kuis untuk daftar jelajah. */
-function DiscoverCard({ quiz, onOpen, toneIndex = 0 }) {
+function DiscoverCard({ quiz, onOpen, onTemplate, busyTemplate = false, toneIndex = 0 }) {
   return (
     <Card padding="none" interactive className="flex h-full flex-col overflow-hidden">
       <div
@@ -98,9 +98,18 @@ function DiscoverCard({ quiz, onOpen, toneIndex = 0 }) {
           </span>
         </div>
 
-        <div className="mt-auto pt-1">
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
           <Button size="sm" variant="secondary" leadingIcon={EyeIcon} onClick={() => onOpen(quiz)}>
             Lihat kuis
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            leadingIcon={CopyIcon}
+            loading={busyTemplate}
+            onClick={() => onTemplate(quiz)}
+          >
+            Template
           </Button>
         </div>
       </div>
@@ -146,6 +155,7 @@ export default function DiscoverPage() {
   const [search, setSearch] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [preview, setPreview] = useState(null)
+  const [salinId, setSalinId] = useState(null)
 
   const { loading, data, error, reload } = useAsync(async () => {
     const [user, semua, milikku] = await Promise.all([
@@ -158,12 +168,10 @@ export default function DiscoverPage() {
     return {
       userId: user?.id || null,
       publik: semua.filter((quiz) => quiz.visibility === 'publik' && !punyaku.has(quiz.id)),
-      grup: semua.filter((quiz) => quiz.visibility === 'grup' && !punyaku.has(quiz.id)),
     }
   }, [])
 
   const publik = data?.publik || []
-  const grup = data?.grup || []
 
   const kategori = useMemo(() => {
     const peta = new Map()
@@ -197,17 +205,39 @@ export default function DiscoverPage() {
   )
 
   const bukaPratinjau = async (quiz) => {
-    setPreview({ quiz, questions: null, loading: true, error: null })
+    setPreview({ quiz, detail: null, loading: true, error: null })
     try {
-      const lengkap = await getQuizWithQuestions(quiz.id)
-      setPreview({ quiz, questions: lengkap.questions, loading: false, error: null })
+      const detail = await getQuizPreview(quiz.id)
+      setPreview({ quiz, detail, loading: false, error: null })
     } catch (issue) {
-      setPreview({ quiz, questions: null, loading: false, error: issue.message })
+      setPreview({ quiz, detail: null, loading: false, error: issue.message })
       toast.error('Pratinjau gagal dimuat', issue.message)
     }
   }
 
-  const isiKosong = !loading && !error && publik.length === 0 && grup.length === 0
+  /*
+   * Salinan dibuat di server: pilihan jawaban kuis milik guru lain tidak
+   * terbaca dari peramban (RLS), jadi duplikasi tidak mungkin dilakukan di sini.
+   */
+  const gunakanTemplate = async (quiz) => {
+    if (salinId) return
+    setSalinId(quiz.id)
+    try {
+      const salinan = await duplicateQuiz(quiz.id)
+      setPreview(null)
+      toast.success(
+        'Template siap dipakai',
+        `"${salinan.title}" disalin ke Perpustakaan Anda sebagai draf privat.`
+      )
+      window.location.hash = `/studio?quiz=${salinan.id}`
+    } catch (issue) {
+      toast.error('Gagal membuat template', issue.message || 'Coba lagi sebentar.')
+    } finally {
+      setSalinId(null)
+    }
+  }
+
+  const isiKosong = !loading && !error && publik.length === 0
 
   return (
     <AppLayout
@@ -238,8 +268,8 @@ export default function DiscoverPage() {
           </h2>
           <p className="text-sm text-chalk-mute">
             {loading
-              ? 'Memuat kuis publik dan kuis grup…'
-              : `${publik.length} kuis publik dan ${grup.length} kuis grup dapat Anda telusuri.`}
+              ? 'Memuat kuis publik…'
+              : `${publik.length} kuis publik dapat Anda telusuri dan jadikan template.`}
           </p>
         </header>
 
@@ -267,7 +297,7 @@ export default function DiscoverPage() {
           <EmptyState
             icon={CompassIcon}
             title="Belum ada kuis untuk dijelajahi"
-            description="Kuis yang dibuat pengajar lain dengan mode publik akan muncul di sini. Kuis yang dibagikan ke grup Anda juga tampil di halaman ini."
+            description="Kuis yang dibuat pengajar lain dengan mode publik akan muncul di sini. Kuis tersebut dapat dipratinjau lalu dipakai sebagai template untuk kuis Anda sendiri."
             action={
               <Button variant="brand" leadingIcon={LibraryIcon} onClick={() => { window.location.hash = '/library' }}>
                 Buka perpustakaan saya
@@ -402,35 +432,13 @@ export default function DiscoverPage() {
                       quiz={quiz}
                       toneIndex={index}
                       onOpen={bukaPratinjau}
+                      onTemplate={gunakanTemplate}
+                      busyTemplate={salinId === quiz.id}
                     />
                   ))}
                 </div>
               )}
             </section>
-
-            {/* --------------------------- Kuis grup saya --------------------------- */}
-            {grup.length > 0 ? (
-              <section className="flex min-w-0 flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display text-base font-bold tracking-tight text-chalk sm:text-lg">
-                    Kuis dari grup Anda
-                  </h3>
-                  <Badge tone="violet" size="sm" icon={GroupsIcon}>
-                    {grup.length}
-                  </Badge>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {grup.map((quiz, index) => (
-                    <DiscoverCard
-                      key={quiz.id}
-                      quiz={quiz}
-                      toneIndex={index + 2}
-                      onOpen={bukaPratinjau}
-                    />
-                  ))}
-                </div>
-              </section>
-            ) : null}
           </>
         )}
       </div>
@@ -439,17 +447,29 @@ export default function DiscoverPage() {
       <Modal
         open={Boolean(preview)}
         onClose={() => setPreview(null)}
-        title={preview?.quiz?.title || 'Pratinjau kuis'}
+        title={preview?.detail?.title || preview?.quiz?.title || 'Pratinjau kuis'}
         description={
           preview?.quiz
-            ? `${preview.quiz.subject || 'Umum'} · ${preview.quiz.questionCount} soal · ${preview.quiz.plays} kali dimainkan`
+            ? `${preview.detail?.subject || preview.quiz.subject || 'Umum'} · ${
+                preview.detail?.questionCount ?? preview.quiz.questionCount
+              } soal · oleh ${preview.detail?.ownerName || 'pengajar lain'}`
             : ''
         }
         size="lg"
         footer={
-          <Button variant="ghost" onClick={() => setPreview(null)}>
-            Tutup
-          </Button>
+          <>
+            <Button variant="ghost" onClick={() => setPreview(null)}>
+              Tutup
+            </Button>
+            <Button
+              variant="brand"
+              leadingIcon={CopyIcon}
+              loading={salinId === preview?.quiz?.id}
+              onClick={() => gunakanTemplate(preview?.quiz)}
+            >
+              Gunakan sebagai template
+            </Button>
+          </>
         }
       >
         {preview?.loading ? (
@@ -460,9 +480,9 @@ export default function DiscoverPage() {
           </div>
         ) : preview?.error ? (
           <p className="text-sm text-danger">{preview.error}</p>
-        ) : preview?.questions ? (
+        ) : preview?.detail?.questions?.length ? (
           <ol className="flex flex-col gap-2">
-            {preview.questions.map((question, index) => (
+            {preview.detail.questions.map((question, index) => (
               <li
                 key={question.id}
                 className="flex items-start gap-3 rounded-panel border border-hairline bg-surface-soft p-3"
@@ -479,18 +499,14 @@ export default function DiscoverPage() {
                     <span className="text-[11px] font-semibold text-chalk-mute">
                       {question.answers.length} pilihan
                     </span>
-                    {question.answers.find((answer) => answer.correct) ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success">
-                        <CheckIcon className="h-3.5 w-3.5" />
-                        {question.answers.find((answer) => answer.correct).text}
-                      </span>
-                    ) : null}
                   </span>
                 </span>
               </li>
             ))}
           </ol>
-        ) : null}
+        ) : (
+          <p className="text-sm text-chalk-mute">Kuis ini belum memiliki pertanyaan.</p>
+        )}
       </Modal>
 
       {/* Drawer navigasi untuk layar kecil */}

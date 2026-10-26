@@ -64,7 +64,7 @@ Lima aturan ini yang membedakan aplikasi kuis yang benar dari yang mudah dicuran
 
 ## 3. Model data
 
-Sepuluh tabel. Berkas SQL lengkap: `supabase/migrations/0001_skema_awal.sql`.
+Tujuh tabel. Berkas SQL lengkap: `supabase/migrations/0001_skema_awal.sql`.
 
 ```
 auth.users (Supabase)
@@ -75,14 +75,14 @@ auth.users (Supabase)
    │      └── questions      pertanyaan (urutan, tipe, durasi, poin)
    │             └── answer_options   4 pilihan, satu ditandai benar
    │
-   ├── groups                grup/kelas
-   │      ├── group_members  anggota + peran
-   │      └── group_quizzes  kuis yang dibagikan ke grup
-   │
    └── game_sessions         satu sesi permainan (PIN 6 angka)
           ├── game_players   peserta (tanpa akun, pakai anonymous auth)
           └── game_answers   jawaban — SKOR DIHITUNG DI SINI
 ```
+
+`game_sessions.quiz_id` boleh menjadi NULL setelah kuis dihapus, sedangkan
+`quiz_title_snapshot` menyimpan judul saat sesi dibuat. Dengan begitu laporan
+dan skor peserta tetap utuh meski sumbernya sudah tidak ada.
 
 ### Tipe pertanyaan
 
@@ -149,6 +149,13 @@ HOST                                    PESERTA
 | `advance_session` | Host | `p_session_id`, `p_status`, `p_question_idx` | — |
 | `get_leaderboard` | Host & peserta | `p_session_id` | `rank`, `player_id`, `nickname`, `score` |
 | `get_answer_distribution` | Host | `p_session_id`, `p_question_id` | `option_id`, `position`, `label`, `is_correct`, `total` |
+| `delete_quiz` | Pemilik kuis / admin | `p_quiz_id` | `quiz_id`, `title`, jumlah sesi aktif/selesai |
+| `get_quiz_delete_impact` | Pemilik kuis / admin | `p_quiz_id` | judul, pemilik, jumlah soal, sesi aktif/selesai, peserta |
+| `duplicate_quiz` | Pengguna yang boleh membaca kuis | `p_quiz_id` | `quiz_id`, `title` salinan |
+| `get_quiz_preview` | Pengguna yang boleh membaca kuis | `p_quiz_id` | JSON soal + pilihan tanpa jawaban benar |
+| `admin_overview`, `admin_list_quizzes`, `admin_list_users`, `admin_list_sessions` | Admin | — | Data seluruh pengguna |
+| `admin_set_admin` | Admin | `p_user_id`, `p_is_admin` | — |
+| `admin_end_session` | Admin | `p_session_id` | — |
 
 Semua fungsi memakai `security definer` dan memeriksa `auth.uid()` sendiri,
 sehingga aturan tetap berlaku walau RLS tabel dilonggarkan.
@@ -159,8 +166,6 @@ sehingga aturan tetap berlaku walau RLS tabel dilonggarkan.
 quizzes          select / insert / update / delete   (dibatasi RLS per pemilik)
 questions        select / insert / update / delete   (mengikuti izin kuis induk)
 answer_options   select / insert / update / delete   (mengikuti izin kuis induk)
-groups           select / insert / update / delete   (pemilik + anggota)
-group_members    select / insert / update / delete   (pemilik grup)
 game_players     select saja                          (tulis lewat RPC)
 game_answers     select saja                          (tulis lewat RPC)
 ```

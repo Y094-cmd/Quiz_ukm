@@ -286,6 +286,16 @@ export function EyeOffIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+/** Perisai admin — hanya tampil untuk pengelola aplikasi. */
+export function ShieldIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M12 3l7 2.8v5.4c0 4.3-2.8 7.6-7 9.3-4.2-1.7-7-5-7-9.3V5.8z" />
+      <path d="M8.8 12.2l2.2 2.2 4.2-4.4" />
+    </svg>
+  )
+}
+
 /** Gembok: `open` = lepas (kait terbuka), default = terkunci. */
 export function LockIcon({ className = 'w-5 h-5', open = false }) {
   return (
@@ -658,6 +668,7 @@ export default {
   BellIcon,
   StarIcon,
   PauseIcon,
+  ShieldIcon,
   LibraryIcon,
   ReportsIcon,
   GroupsIcon,

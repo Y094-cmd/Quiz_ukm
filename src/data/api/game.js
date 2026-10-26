@@ -81,39 +81,50 @@ export async function getAnswerDistribution(sessionId, questionId) {
   }))
 }
 
-/* Kolom prefs baru ada setelah migrasi pengaturan host dijalankan. */
-function kolomPrefsHilang(issue) {
+/* Kolom prefs dan quiz_title_snapshot baru ada setelah migrasi dijalankan. */
+function kolomOpsionalHilang(issue) {
   const pesan = `${issue?.message || ''} ${issue?.details || ''}`
   return (
     issue?.code === '42703' ||
     issue?.code === 'PGRST204' ||
-    /column .*prefs.* does not exist|could not find the ['"]?prefs['"]? column/i.test(pesan)
+    /column .*(prefs|quiz_title_snapshot).*does not exist|could not find the ['"]?(prefs|quiz_title_snapshot)['"]? column/i.test(
+      pesan
+    )
   )
 }
 
-/** Data sesi. */
+/**
+ * Data sesi.
+ *
+ * `prefs` dan `quiz_title_snapshot` dibaca bila kolomnya sudah ada. Bila
+ * migrasi belum dijalankan, percobaan diulang tanpa kolom tersebut supaya
+ * halaman tidak mati hanya karena server tertinggal satu versi.
+ */
 export async function getSession(sessionId) {
   const client = requireClient()
 
   const dasar = 'id, pin, status, current_question_idx, question_started_at, quiz_id'
+  const percobaan = [
+    dasar + ', quiz_title_snapshot, prefs',
+    dasar + ', prefs',
+    dasar + ', quiz_title_snapshot',
+    dasar,
+  ]
 
-  /*
-   * Bila kolom `prefs` belum ada, permintaan dengan kolom itu gagal — ulangi
-   * tanpa kolom dan kembalikan prefs null (artinya pakai bawaan) supaya
-   * halaman tidak error hanya karena migrasi belum dijalankan.
-   * Galat lain (sesi tidak ditemukan, jaringan) tetap dilempar.
-   */
-  try {
-    return unwrap(
-      await client.from('game_sessions').select(dasar + ', prefs').eq('id', sessionId).single()
-    )
-  } catch (issue) {
-    if (!kolomPrefsHilang(issue)) throw issue
-    const row = unwrap(
-      await client.from('game_sessions').select(dasar).eq('id', sessionId).single()
-    )
-    return { ...row, prefs: null }
+  let terakhir = null
+  for (const kolom of percobaan) {
+    try {
+      const row = unwrap(
+        await client.from('game_sessions').select(kolom).eq('id', sessionId).single()
+      )
+      return { ...row, prefs: row.prefs ?? null, quiz_title_snapshot: row.quiz_title_snapshot ?? null }
+    } catch (issue) {
+      if (!kolomOpsionalHilang(issue)) throw issue
+      terakhir = issue
+    }
   }
+
+  throw terakhir
 }
 
 /** RPC lookup baru dikenal setelah migrasi 0012 dijalankan. */

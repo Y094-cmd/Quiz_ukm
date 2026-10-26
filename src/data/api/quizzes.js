@@ -15,6 +15,7 @@ import { requireClient, unwrap } from '../../lib/supabase.js'
 /** Kolom yang selalu diambil saat menampilkan daftar kuis. */
 const LIST_COLUMNS = [
   'id',
+  'owner_id',
   'title',
   'description',
   'cover_url',
@@ -22,7 +23,6 @@ const LIST_COLUMNS = [
   'visibility',
   'folder',
   'subject',
-  'status',
   'favorite',
   'created_at',
   'updated_at',
@@ -54,6 +54,7 @@ function mapQuiz(row) {
 
   return {
     id: row.id,
+    ownerId: row.owner_id,
     title: row.title,
     description: row.description || '',
     cover: row.cover_url || null,
@@ -61,7 +62,6 @@ function mapQuiz(row) {
     visibility: row.visibility,
     folder: row.folder || '',
     subject: row.subject || '',
-    status: row.status || 'draf',
     favorite: Boolean(row.favorite),
     plays: row.plays ?? 0,
     createdAt: row.created_at,
@@ -86,12 +86,12 @@ async function fetchPlayCounts(client) {
  * Daftar kuis milik pengguna yang sedang masuk.
  *
  * PENTING: penyaringan pemilik WAJIB dilakukan di sini, bukan diserahkan pada
- * RLS. Policy SELECT `quizzes` mengizinkan kuis PUBLIK dan kuis GRUP ikut
- * terbaca, sehingga tanpa `eq('owner_id', ...)` daftar "kuis saya" akan memuat
- * kuis milik pengajar lain. Akibatnya bukan cuma tampilan yang salah: Studio
- * bisa membuka kuis orang lalu gagal menyimpannya (policy UPDATE hanya untuk
- * pemilik), dan halaman Jelajahi bisa salah menganggap kuis publik milik orang
- * lain sebagai "sudah milik saya" sehingga mengecualikannya dari daftar.
+ * RLS. Policy SELECT `quizzes` mengizinkan kuis PUBLIK ikut terbaca, sehingga
+ * tanpa `eq('owner_id', ...)` daftar "kuis saya" akan memuat kuis milik
+ * pengajar lain. Akibatnya bukan cuma tampilan yang salah: Studio bisa membuka
+ * kuis orang lalu gagal menyimpannya (policy UPDATE hanya untuk pemilik), dan
+ * halaman Jelajahi bisa salah menganggap kuis publik milik orang lain sebagai
+ * "sudah milik saya" sehingga mengecualikannya dari daftar.
  */
 export async function listMyQuizzes() {
   const client = requireClient()
@@ -112,7 +112,7 @@ export async function listMyQuizzes() {
   return rows.map((row) => mapQuiz({ ...row, plays: plays.get(row.id) ?? 0 }))
 }
 
-/** Kuis yang boleh dibaca pengguna: milik sendiri, publik, atau dari grup. */
+/** Kuis yang boleh dibaca pengguna: milik sendiri atau kuis publik. */
 export async function listReadableQuizzes() {
   const client = requireClient()
 
@@ -198,7 +198,7 @@ function buatId() {
  * menganggap baris baru itu tidak boleh dibaca dan membatalkan seluruh
  * pernyataan.
  *
- * Tabel yang policy-nya membandingkan kolomnya sendiri (mis. `groups` memakai
+ * Tabel yang policy-nya membandingkan kolomnya sendiri (mis. `profiles` memakai
  * `owner_id = auth.uid()`) tidak terkena masalah ini. Jadi masalahnya khusus
  * tabel kuis, dan satu-satunya jalan keluar dari sisi klien adalah tidak
  * memakai RETURNING di sini.
@@ -229,7 +229,6 @@ export async function updateQuiz(quizId, patch) {
   if (patch.visibility !== undefined) payload.visibility = patch.visibility
   if (patch.folder !== undefined) payload.folder = patch.folder
   if (patch.subject !== undefined) payload.subject = patch.subject
-  if (patch.status !== undefined) payload.status = patch.status
   if (patch.favorite !== undefined) payload.favorite = patch.favorite
 
   if (Object.keys(payload).length === 0) return null
@@ -244,46 +243,131 @@ export async function setQuizFavorite(quizId, favorite) {
   return updateQuiz(quizId, { favorite })
 }
 
-/** Menghapus kuis. Pertanyaan dan jawaban ikut terhapus lewat ON DELETE CASCADE. */
-export async function deleteQuiz(quizId) {
+/**
+ * Dampak penghapusan kuis, untuk dialog konfirmasi.
+ *
+ * Server yang menghitung sesi aktif/selesai dan peserta, lalu memastikan
+ * pemanggil memang berhak menghapus kuis ini (pemilik atau admin).
+ */
+export async function getQuizDeleteImpact(quizId) {
   const client = requireClient()
-  return unwrap(await client.from('quizzes').delete().eq('id', quizId).select('id'))
+
+  const rows = unwrap(
+    await client.rpc('get_quiz_delete_impact', { p_quiz_id: quizId })
+  )
+  const row = Array.isArray(rows) ? rows[0] : rows
+  if (!row) throw new Error('Kuis tidak ditemukan atau sudah dihapus.')
+
+  return {
+    title: row.title,
+    ownerName: row.owner_name,
+    questionCount: row.question_count ?? 0,
+    activeSessions: row.active_sessions ?? 0,
+    finishedSessions: row.finished_sessions ?? 0,
+    participants: row.participants ?? 0,
+  }
 }
 
 /**
- * Menduplikat kuis milik pengguna: salinan judul + "(salinan)" berisi soal,
- * pilihan jawaban, dan pengaturan yang sama.
+ * Menghapus kuis lewat RPC server.
  *
- * Status IKUT disalin agar hasilnya tampil apa adanya (aktif tetap aktif).
- * Favorit TIDAK ikut (favorit itu keputusan pribadi untuk kuis asal) dan folder
- * sengaja dikosongkan supaya salinan muncul di "Semua".
+ * Menghapus baris kuis langsung dari peramban SELALU gagal selama kuis pernah
+ * dimainkan: `game_sessions.quiz_id` memakai ON DELETE RESTRICT. RPC
+ * delete_quiz() menghentikan sesi yang masih berjalan lalu menghapus kuis
+ * dalam satu transaksi. Judul dan skor sesi tetap tersimpan karena sesi
+ * memakai salinan judul dan foreign key-nya ON DELETE SET NULL.
+ */
+export async function deleteQuiz(quizId) {
+  const client = requireClient()
+
+  try {
+    const rows = unwrap(await client.rpc('delete_quiz', { p_quiz_id: quizId }))
+    const row = Array.isArray(rows) ? rows[0] : rows
+    return {
+      id: row?.quiz_id || quizId,
+      title: row?.title || '',
+      activeSessions: row?.active_sessions ?? 0,
+      finishedSessions: row?.finished_sessions ?? 0,
+    }
+  } catch (issue) {
+    if (/could not find the .*delete_quiz|function .*delete_quiz.* does not exist/i.test(issue.message || '')) {
+      throw new Error(
+        'Server belum diperbarui. Jalankan migrasi 0013-0015 di Supabase SQL Editor, lalu coba lagi.'
+      )
+    }
+    throw issue
+  }
+}
+
+/**
+ * Menjadikan kuis yang boleh dibaca sebagai template milik sendiri.
  *
- * Mekaniknya: baca kuis + soal lewat getQuizWithQuestions(), buat kuis kosong,
- * lalu tulis soalnya lewat saveQuizTree() — id soal berasal tidak dipakai karena
- * kuis baru memang belum punya soal, sehingga tiap soal diinsert baru.
+ * Salinan berisi seluruh soal dan pilihan jawaban, selalu berstatus Privat +
+ * Draf. Duplikasi dijalankan RPC karena kuis publik milik guru lain tidak dapat
+ * dibaca lengkap (termasuk pilihan jawabannya) lewat RLS dari peramban.
  */
 export async function duplicateQuiz(quizId) {
-  const sumber = await getQuizWithQuestions(quizId)
+  const client = requireClient()
 
-  const salinan = await createQuiz({
-    title: `${sumber.title} (salinan)`.slice(0, 120),
-    description: sumber.description,
-  })
+  try {
+    const rows = unwrap(await client.rpc('duplicate_quiz', { p_quiz_id: quizId }))
+    const row = Array.isArray(rows) ? rows[0] : rows
+    if (!row) throw new Error('Kuis gagal disalin.')
+    return { id: row.quiz_id, title: row.title }
+  } catch (issue) {
+    if (/could not find the .*duplicate_quiz|function .*duplicate_quiz.* does not exist/i.test(issue.message || '')) {
+      throw new Error(
+        'Fitur template belum tersedia di server. Jalankan migrasi 0013-0015 di Supabase SQL Editor.'
+      )
+    }
+    throw issue
+  }
+}
 
-  const soalTanpaId = (sumber.questions || []).map((question) => ({
-    ...question,
-    id: null,
-  }))
+/**
+ * Pratinjau kuis dari server.
+ *
+ * Jawaban benar SENGAJA tidak dikembalikan server. Pratinjau hanya untuk
+ * melihat soal dan pilihan, termasuk kuis publik milik guru lain.
+ */
+export async function getQuizPreview(quizId) {
+  const client = requireClient()
 
-  await saveQuizTree(salinan.id, {
-    language: sumber.language,
-    visibility: sumber.visibility,
-    folder: '',
-    subject: sumber.subject,
-    status: sumber.status,
-  }, soalTanpaId)
+  try {
+    const data = unwrap(await client.rpc('get_quiz_preview', { p_quiz_id: quizId }))
+    const row = Array.isArray(data) ? data[0] : data
+    if (!row) throw new Error('Kuis tidak ditemukan atau tidak dapat dibaca.')
 
-  return salinan
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description || '',
+      subject: row.subject || '',
+      visibility: row.visibility,
+      ownerName: row.ownerName || 'Pengajar',
+      questionCount: row.questionCount ?? 0,
+      questions: (row.questions || []).map((question) => ({
+        id: question.id,
+        type: question.type,
+        text: question.prompt,
+        media: question.mediaUrl,
+        time: String(question.timeLimit ?? 20),
+        points: question.pointsMode,
+        answers: (question.options || []).map((option) => ({
+          id: option.id,
+          text: option.text,
+          correct: false,
+        })),
+      })),
+    }
+  } catch (issue) {
+    if (/could not find the .*get_quiz_preview|function .*get_quiz_preview.* does not exist/i.test(issue.message || '')) {
+      throw new Error(
+        'Pratinjau server belum tersedia. Jalankan migrasi 0013-0015 di Supabase SQL Editor.'
+      )
+    }
+    throw issue
+  }
 }
 
 /**
@@ -393,6 +477,8 @@ export default {
   listReadableQuizzes,
   getQuizWithQuestions,
   getQuizTitle,
+  getQuizPreview,
+  getQuizDeleteImpact,
   createQuiz,
   updateQuiz,
   setQuizFavorite,

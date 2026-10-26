@@ -12,7 +12,8 @@
     "spine:player": "node scripts/spine-work/salin-player.mjs",
     "rive:wasm": "node scripts/spine-work/salin-rive-wasm.mjs",
     "check:secrets": "git diff --cached --name-only --diff-filter=ACMR | node scripts/guard-secrets.mjs --stdin",
-    "hooks:install": "node scripts/install-hooks.mjs"
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "admin:buat": "node scripts/buat-admin.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^8.18.0",

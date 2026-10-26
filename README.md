@@ -91,7 +91,7 @@ src/
 ├─ components/   komponen UI, game, brand, dan layout
 ├─ data/         API Supabase, hook data, registry karakter
 ├─ features/     halaman per domain: landing, auth, dashboard, creator,
-│                host, player, reports, groups, profile, system
+│                host, player, reports, admin, profile, system
 └─ lib/          Supabase, auth, audio, gambar, sesi peserta, util
 ```
 

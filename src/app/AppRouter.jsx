@@ -30,7 +30,7 @@ const LAYOUTS = {
  * Ditentukan dari KELOMPOKNYA, bukan satu per satu, supaya halaman baru yang
  * ditambahkan nanti otomatis ikut terkunci dan tidak ada yang terlewat.
  *
- *   aplikasi   Dasbor, Perpustakaan, Studio, Laporan, Grup, Profil
+ *   aplikasi   Dasbor, Perpustakaan, Studio, Laporan, Profil, Admin
  *   permainan  Host View, Player View, Hasil, Peringkat, Podium
  */
 const PROTECTED_GROUPS = new Set(['aplikasi', 'permainan'])
