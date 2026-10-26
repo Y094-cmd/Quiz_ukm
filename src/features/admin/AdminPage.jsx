@@ -23,11 +23,13 @@ import {
   PlayIcon,
   RocketIcon,
   ShieldIcon,
+  SlidersIcon,
   TrashIcon,
 } from '../../components/common/Icons.jsx'
 import useAsync from '../../lib/useAsync.js'
 import { useAdminStatus, useAuthSession, useDisplayName } from '../../lib/auth.js'
 import {
+  deleteUserAsAdmin,
   endSessionAsAdmin,
   getAdminOverview,
   listAllQuizzes,
@@ -48,8 +50,8 @@ import toast from '../../components/ui/toast.js'
  *
  * Cakupan:
  *   - Ringkasan seluruh aplikasi (kuis, pengajar, sesi, peserta, jawaban).
- *   - Semua kuis dari semua pengajar: pratinjau dan hapus.
- *   - Semua pengajar: angkat/cabut akses admin.
+ *   - Semua kuis dari semua pengajar: jalankan, ubah, pratinjau, dan hapus.
+ *   - Semua pengajar: angkat/cabut akses admin dan hapus akun non-admin.
  *   - Semua sesi: buka peringkat/podium dan akhiri sesi yang masih berjalan.
  */
 
@@ -109,6 +111,7 @@ export default function AdminPage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [userTarget, setUserTarget] = useState(null)
+  const [accountTarget, setAccountTarget] = useState(null)
   const [sessionTarget, setSessionTarget] = useState(null)
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -206,6 +209,24 @@ export default function AdminPage() {
       reload()
     } catch (issue) {
       toast.error('Gagal mengakhiri sesi', issue.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const hapusAkun = async () => {
+    if (!accountTarget || busy) return
+    setBusy(true)
+    try {
+      const hasil = await deleteUserAsAdmin(accountTarget.id)
+      toast.success(
+        'Akun dihapus',
+        `${hasil.displayName || accountTarget.displayName} · ${hasil.quizzesDeleted} kuis dan ${hasil.sessionsDeleted} sesi ikut dihapus.`
+      )
+      setAccountTarget(null)
+      reload()
+    } catch (issue) {
+      toast.error('Gagal menghapus akun', issue.message)
     } finally {
       setBusy(false)
     }
@@ -403,6 +424,26 @@ export default function AdminPage() {
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
                           <Button
                             size="sm"
+                            variant="primary"
+                            leadingIcon={PlayIcon}
+                            onClick={() => {
+                              window.location.hash = `/host?quiz=${quiz.id}`
+                            }}
+                          >
+                            Mainkan
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            leadingIcon={SlidersIcon}
+                            onClick={() => {
+                              window.location.hash = `/studio?quiz=${quiz.id}`
+                            }}
+                          >
+                            Ubah
+                          </Button>
+                          <Button
+                            size="sm"
                             variant="secondary"
                             leadingIcon={EyeIcon}
                             onClick={() => bukaPratinjau(quiz)}
@@ -478,23 +519,35 @@ export default function AdminPage() {
                               </p>
                             </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-2">
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
                             {diriSendiri ? (
                               <span className="inline-flex items-center gap-1.5 rounded-panel border border-hairline px-3 py-2 text-[11px] font-semibold text-chalk-faint">
                                 <ClockIcon className="h-3.5 w-3.5" />
                                 Status admin Anda tidak dapat dicabut sendiri
                               </span>
                             ) : (
-                              <Button
-                                size="sm"
-                                variant={akun.isAdmin ? 'danger' : 'secondary'}
-                                leadingIcon={ShieldIcon}
-                                onClick={() =>
-                                  setUserTarget({ akun, jadikanAdmin: !akun.isAdmin })
-                                }
-                              >
-                                {akun.isAdmin ? 'Cabut admin' : 'Jadikan admin'}
-                              </Button>
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant={akun.isAdmin ? 'danger' : 'secondary'}
+                                  leadingIcon={ShieldIcon}
+                                  onClick={() =>
+                                    setUserTarget({ akun, jadikanAdmin: !akun.isAdmin })
+                                  }
+                                >
+                                  {akun.isAdmin ? 'Cabut admin' : 'Jadikan admin'}
+                                </Button>
+                                {!akun.isAdmin ? (
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    leadingIcon={TrashIcon}
+                                    onClick={() => setAccountTarget(akun)}
+                                  >
+                                    Hapus akun
+                                  </Button>
+                                ) : null}
+                              </>
                             )}
                           </div>
                         </li>
@@ -720,6 +773,69 @@ export default function AdminPage() {
                 {sessionTarget.participants} peserta
               </p>
             </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* --------------------------- Konfirmasi hapus akun --------------------------- */}
+      <Modal
+        open={Boolean(accountTarget)}
+        onClose={busy ? undefined : () => setAccountTarget(null)}
+        title="Hapus akun ini?"
+        description="Tindakan ini tidak dapat dibatalkan."
+        size="sm"
+        closeOnBackdrop={!busy}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAccountTarget(null)} disabled={busy}>
+              Batal
+            </Button>
+            <Button variant="danger" loading={busy} onClick={hapusAkun}>
+              Ya, hapus akun
+            </Button>
+          </>
+        }
+      >
+        {accountTarget ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-panel bg-danger/15 text-danger">
+                <TrashIcon className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-base font-bold text-chalk">
+                  {accountTarget.displayName}
+                </p>
+                <p className="mt-1 truncate text-xs font-semibold text-chalk-mute">
+                  {accountTarget.email || 'Email tidak tersedia'}
+                </p>
+              </div>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-2">
+              <div className="rounded-panel border border-hairline bg-surface-soft px-3 py-2.5">
+                <dt className="text-[11px] font-bold uppercase tracking-wider text-chalk-faint">
+                  Kuis
+                </dt>
+                <dd className="mt-1 font-display text-xl font-bold text-chalk">
+                  {accountTarget.quizCount}
+                </dd>
+              </div>
+              <div className="rounded-panel border border-hairline bg-surface-soft px-3 py-2.5">
+                <dt className="text-[11px] font-bold uppercase tracking-wider text-chalk-faint">
+                  Sesi di-hosting
+                </dt>
+                <dd className="mt-1 font-display text-xl font-bold text-chalk">
+                  {accountTarget.sessionCount}
+                </dd>
+              </div>
+            </dl>
+
+            <p className="rounded-panel border border-danger/35 bg-danger/10 px-3 py-2.5 text-xs font-semibold leading-relaxed text-danger">
+              Semua kuis akun ini ikut terhapus. Sesi yang di-hosting akun ini beserta
+              laporan skornya juga terhapus. Sesi pengajar lain yang memakai kuis ini tetap
+              tersimpan tanpa kuis sumber.
+            </p>
           </div>
         ) : null}
       </Modal>

@@ -26,7 +26,7 @@ import {
   setQuizFavorite,
   updateQuiz,
 } from '../../data/api/quizzes.js'
-import { useAuthSession, useDisplayName } from '../../lib/auth.js'
+import { useAdminStatus, useAuthSession, useDisplayName } from '../../lib/auth.js'
 import toast from '../../components/ui/toast.js'
 
 /**
@@ -54,6 +54,7 @@ function applyFilter(items, filterId) {
 export default function LibraryPage() {
   const { name: userName } = useDisplayName()
   const { user } = useAuthSession()
+  const { isAdmin } = useAdminStatus()
   const [filter, setFilter] = useState('semua')
   const [folderFilter, setFolderFilter] = useState('semua')
   const [search, setSearch] = useState('')
@@ -273,27 +274,31 @@ export default function LibraryPage() {
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visible.map((quiz) => {
                 const milikSendiri = Boolean(user?.id && quiz.ownerId === user.id)
+                /* Admin boleh menjalankan, mengubah, dan menghapus semua kuis.
+                 * Favorit dan folder tetap milik pemilik karena keduanya
+                 * mengubah pengaturan pribadi kuis tersebut. */
+                const bolehKelola = milikSendiri || isAdmin
                 return (
                   <QuizCard
                     key={quiz.id}
                     quiz={quiz}
                     onToggleFavorite={milikSendiri ? toggleFavorite : undefined}
                     onHost={
-                      milikSendiri
+                      bolehKelola
                         ? (target) => {
                             window.location.hash = `/host?quiz=${target.id}`
                           }
                         : undefined
                     }
                     onEdit={
-                      milikSendiri
+                      bolehKelola
                         ? (target) => {
                             window.location.hash = `/studio?quiz=${target.id}`
                           }
                         : undefined
                     }
                     onDuplicate={(target) => duplikatKuis(target)}
-                    onDelete={milikSendiri ? (target) => setDeleteTarget(target) : undefined}
+                    onDelete={bolehKelola ? (target) => setDeleteTarget(target) : undefined}
                     onMoveFolder={milikSendiri ? bukaFolder : undefined}
                   />
                 )

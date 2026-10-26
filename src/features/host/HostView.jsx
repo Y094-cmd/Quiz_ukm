@@ -234,25 +234,40 @@ export default function HostView({ params = {} }) {
      * kunjungan meninggalkan satu sesi kosong di database.
      */
     const diminta = dimintaId ? semua.find((item) => item.id === dimintaId) : null
+    let lengkap = null
+    let kuisDiminta = diminta
 
-    if (dimintaId && !diminta) {
-      toast.info(
-        'Kuis tidak ditemukan',
-        'Kuis pada tautan itu mungkin sudah dihapus. Silakan pilih kuis lain.'
-      )
+    if (dimintaId && !kuisDiminta) {
+      /*
+       * Kuis milik guru lain tidak ada di daftar "kuis saya". Admin tetap
+       * boleh membukanya lewat tombol Mainkan di Perpustakaan atau Admin;
+       * otorisasi hosting yang sebenarnya tetap diperiksa server saat sesi
+       * dibuat (create_game_session).
+       */
+      try {
+        lengkap = await getQuizWithQuestions(dimintaId)
+        kuisDiminta = { id: lengkap.id, title: lengkap.title }
+      } catch {
+        toast.info(
+          'Kuis tidak ditemukan',
+          'Kuis pada tautan itu tidak tersedia atau bukan milik Anda. Silakan pilih kuis lain.'
+        )
+      }
     }
 
-    if (!diminta) {
+    if (!kuisDiminta) {
       setPerluPilih(true)
       setTanpaSoal(null)
       return { tahap: 'pilih' }
     }
 
-    const lengkap = await getQuizWithQuestions(diminta.id)
+    if (!lengkap) {
+      lengkap = await getQuizWithQuestions(kuisDiminta.id)
+    }
 
     if (lengkap.questions.length === 0) {
       setPerluPilih(true)
-      setTanpaSoal(diminta)
+      setTanpaSoal(kuisDiminta)
       return { tahap: 'pilih' }
     }
 
@@ -262,7 +277,7 @@ export default function HostView({ params = {} }) {
      * dan menekan Mulai — barulah sesi + PIN dibuat dan lobi terbuka.
      * Kuis yang sudah dipilih disimpan dalam state.
      */
-    setKuisTerpilih(diminta)
+    setKuisTerpilih(kuisDiminta)
     setQuestions(lengkap.questions)
     setQuizTitle(lengkap.title)
     setSessionId(null)

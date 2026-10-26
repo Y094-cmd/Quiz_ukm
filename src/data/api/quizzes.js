@@ -292,7 +292,7 @@ export async function deleteQuiz(quizId) {
   } catch (issue) {
     if (/could not find the .*delete_quiz|function .*delete_quiz.* does not exist/i.test(issue.message || '')) {
       throw new Error(
-        'Server belum diperbarui. Jalankan migrasi 0013-0015 di Supabase SQL Editor, lalu coba lagi.'
+        'Server belum diperbarui. Jalankan migrasi 0013-0016 di Supabase SQL Editor, lalu coba lagi.'
       )
     }
     throw issue
@@ -317,7 +317,7 @@ export async function duplicateQuiz(quizId) {
   } catch (issue) {
     if (/could not find the .*duplicate_quiz|function .*duplicate_quiz.* does not exist/i.test(issue.message || '')) {
       throw new Error(
-        'Fitur template belum tersedia di server. Jalankan migrasi 0013-0015 di Supabase SQL Editor.'
+        'Fitur template belum tersedia di server. Jalankan migrasi 0013-0016 di Supabase SQL Editor.'
       )
     }
     throw issue
@@ -363,7 +363,7 @@ export async function getQuizPreview(quizId) {
   } catch (issue) {
     if (/could not find the .*get_quiz_preview|function .*get_quiz_preview.* does not exist/i.test(issue.message || '')) {
       throw new Error(
-        'Pratinjau server belum tersedia. Jalankan migrasi 0013-0015 di Supabase SQL Editor.'
+        'Pratinjau server belum tersedia. Jalankan migrasi 0013-0016 di Supabase SQL Editor.'
       )
     }
     throw issue

@@ -16,7 +16,7 @@ async function panggil(nama, args) {
     const pesan = String(issue.message || '')
     if (/could not find the .*function|function .* does not exist/i.test(pesan)) {
       throw new Error(
-        'Fitur admin belum tersedia di server. Jalankan migrasi 0013-0015 di Supabase SQL Editor.'
+        'Fitur admin belum tersedia di server. Jalankan migrasi 0013-0016 di Supabase SQL Editor.'
       )
     }
     throw new Error(pesan || 'Permintaan admin gagal.')
@@ -97,6 +97,24 @@ export async function endSessionAsAdmin(sessionId) {
   return true
 }
 
+/**
+ * Menghapus akun pengguna beserta data miliknya.
+ *
+ * Server menolak akun sendiri dan akun yang masih berstatus admin. Kuis milik
+ * akun ikut terhapus; sesi yang di-hosting akun tersebut juga ikut terhapus
+ * karena foreign key host_id memakai ON DELETE CASCADE.
+ */
+export async function deleteUserAsAdmin(userId) {
+  const rows = await panggil('admin_delete_user', { p_user_id: userId })
+  const row = Array.isArray(rows) ? rows[0] : rows
+  return {
+    id: row?.user_id || userId,
+    displayName: row?.display_name || '',
+    quizzesDeleted: row?.quizzes_deleted ?? 0,
+    sessionsDeleted: row?.sessions_deleted ?? 0,
+  }
+}
+
 export default {
   getAdminOverview,
   listAllQuizzes,
@@ -104,4 +122,5 @@ export default {
   listAllSessions,
   setUserAdmin,
   endSessionAsAdmin,
+  deleteUserAsAdmin,
 }
